@@ -1,0 +1,8 @@
+﻿import {readdir,readFile,mkdir,writeFile,rm} from 'node:fs/promises';
+import path from 'node:path';
+import {build} from 'esbuild';
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.txt':'text/plain; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};
+const assets={};
+async function visit(dir,relative=''){for(const entry of await readdir(dir,{withFileTypes:true})){const key=path.posix.join(relative,entry.name),file=path.join(dir,entry.name);if(entry.isDirectory())await visit(file,key);else if(!entry.name.endsWith('.map'))assets['/'+key]={body:(await readFile(file)).toString('base64'),type:types[path.extname(entry.name)]||'application/octet-stream'};}}
+await visit('out');await mkdir('outputs',{recursive:true});await writeFile('outputs/assets.generated.ts','export const assets:Record<string,{body:string;type:string}>='+JSON.stringify(assets)+';');
+const root=path.resolve('.'),output=path.resolve('dist');if(path.dirname(output)!==root)throw Error('Invalid build output path');await rm(output,{recursive:true,force:true});await mkdir('dist/server',{recursive:true});await mkdir('dist/.openai',{recursive:true});await build({entryPoints:['server/hosted.ts'],bundle:true,format:'esm',platform:'browser',target:'es2022',outfile:'dist/server/index.js',minify:true});await writeFile('dist/.openai/hosting.json',await readFile('.openai/hosting.json'));console.log(`Built Next.js frontend + API Worker (${Object.keys(assets).length} embedded assets).`);

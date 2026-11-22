@@ -1,0 +1,682 @@
+[
+  {
+    "id": "football",
+    "name": "Football",
+    "icon": "FO",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Goalkeeper",
+      "Defender",
+      "Midfielder",
+      "Forward"
+    ]
+  },
+  {
+    "id": "basketball",
+    "name": "Basketball",
+    "icon": "BA",
+    "categories": [
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18",
+      "Senior"
+    ],
+    "disciplines": [
+      "Point guard",
+      "Shooting guard",
+      "Small forward",
+      "Power forward",
+      "Center"
+    ]
+  },
+  {
+    "id": "volleyball",
+    "name": "Volleyball",
+    "icon": "VO",
+    "categories": [
+      "U12",
+      "U14",
+      "U16",
+      "U18",
+      "Senior"
+    ],
+    "disciplines": [
+      "Setter",
+      "Outside hitter",
+      "Opposite",
+      "Middle blocker",
+      "Libero"
+    ]
+  },
+  {
+    "id": "handball",
+    "name": "Handball",
+    "icon": "HA",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Goalkeeper",
+      "Wing",
+      "Back",
+      "Center back",
+      "Pivot"
+    ]
+  },
+  {
+    "id": "tennis",
+    "name": "Tennis",
+    "icon": "TE",
+    "categories": [
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18",
+      "Senior"
+    ],
+    "disciplines": [
+      "Singles",
+      "Doubles",
+      "Mixed doubles"
+    ]
+  },
+  {
+    "id": "swimming",
+    "name": "Swimming",
+    "icon": "SW",
+    "categories": [
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18",
+      "Senior",
+      "Masters"
+    ],
+    "disciplines": [
+      "Freestyle",
+      "Backstroke",
+      "Breaststroke",
+      "Butterfly",
+      "Medley",
+      "Diving"
+    ]
+  },
+  {
+    "id": "athletics",
+    "name": "Athletics",
+    "icon": "AT",
+    "categories": [
+      "U12",
+      "U14",
+      "U16",
+      "U18",
+      "U20",
+      "Senior",
+      "Masters"
+    ],
+    "disciplines": [
+      "Sprints",
+      "Middle distance",
+      "Long distance",
+      "Hurdles",
+      "Jumps",
+      "Throws",
+      "Combined events"
+    ]
+  },
+  {
+    "id": "gymnastics",
+    "name": "Gymnastics",
+    "icon": "GY",
+    "categories": [
+      "Foundation",
+      "Development",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Artistic",
+      "Rhythmic",
+      "Trampoline",
+      "Acrobatic"
+    ]
+  },
+  {
+    "id": "judo",
+    "name": "Judo",
+    "icon": "JU",
+    "categories": [
+      "Children",
+      "Cadet",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Technique",
+      "Kata",
+      "Competition"
+    ]
+  },
+  {
+    "id": "karate",
+    "name": "Karate",
+    "icon": "KA",
+    "categories": [
+      "Children",
+      "Cadet",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Kata",
+      "Kumite"
+    ]
+  },
+  {
+    "id": "taekwondo",
+    "name": "Taekwondo",
+    "icon": "TA",
+    "categories": [
+      "Children",
+      "Cadet",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Poomsae",
+      "Kyorugi"
+    ]
+  },
+  {
+    "id": "boxing",
+    "name": "Boxing",
+    "icon": "BO",
+    "categories": [
+      "Junior",
+      "Youth",
+      "Elite"
+    ],
+    "disciplines": [
+      "Technical development",
+      "Competition"
+    ]
+  },
+  {
+    "id": "wrestling",
+    "name": "Wrestling",
+    "icon": "WR",
+    "categories": [
+      "U15",
+      "U17",
+      "U20",
+      "Senior"
+    ],
+    "disciplines": [
+      "Freestyle",
+      "Greco-Roman",
+      "Beach wrestling"
+    ]
+  },
+  {
+    "id": "rugby",
+    "name": "Rugby",
+    "icon": "RU",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Forward",
+      "Back",
+      "Sevens"
+    ]
+  },
+  {
+    "id": "cricket",
+    "name": "Cricket",
+    "icon": "CR",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Batter",
+      "Bowler",
+      "All-rounder",
+      "Wicketkeeper"
+    ]
+  },
+  {
+    "id": "hockey",
+    "name": "Hockey",
+    "icon": "HO",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Goalkeeper",
+      "Defender",
+      "Midfielder",
+      "Forward"
+    ]
+  },
+  {
+    "id": "baseball",
+    "name": "Baseball",
+    "icon": "BA",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Pitcher",
+      "Catcher",
+      "Infielder",
+      "Outfielder"
+    ]
+  },
+  {
+    "id": "softball",
+    "name": "Softball",
+    "icon": "SO",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Pitcher",
+      "Catcher",
+      "Infielder",
+      "Outfielder"
+    ]
+  },
+  {
+    "id": "badminton",
+    "name": "Badminton",
+    "icon": "BA",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Singles",
+      "Doubles",
+      "Mixed doubles"
+    ]
+  },
+  {
+    "id": "table-tennis",
+    "name": "Table tennis",
+    "icon": "TA",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Singles",
+      "Doubles",
+      "Mixed doubles"
+    ]
+  },
+  {
+    "id": "cycling",
+    "name": "Cycling",
+    "icon": "CY",
+    "categories": [
+      "Youth",
+      "Junior",
+      "U23",
+      "Elite",
+      "Masters"
+    ],
+    "disciplines": [
+      "Road",
+      "Track",
+      "BMX",
+      "Mountain bike"
+    ]
+  },
+  {
+    "id": "fencing",
+    "name": "Fencing",
+    "icon": "FE",
+    "categories": [
+      "U10",
+      "U12",
+      "U14",
+      "Cadet",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Foil",
+      "Epee",
+      "Sabre"
+    ]
+  },
+  {
+    "id": "archery",
+    "name": "Archery",
+    "icon": "AR",
+    "categories": [
+      "Youth",
+      "Junior",
+      "Senior",
+      "Masters"
+    ],
+    "disciplines": [
+      "Recurve",
+      "Compound",
+      "Barebow"
+    ]
+  },
+  {
+    "id": "weightlifting",
+    "name": "Weightlifting",
+    "icon": "WE",
+    "categories": [
+      "Youth",
+      "Junior",
+      "Senior",
+      "Masters"
+    ],
+    "disciplines": [
+      "Snatch",
+      "Clean and jerk"
+    ]
+  },
+  {
+    "id": "padel",
+    "name": "Padel",
+    "icon": "PA",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Doubles",
+      "Mixed doubles"
+    ]
+  },
+  {
+    "id": "futsal",
+    "name": "Futsal",
+    "icon": "FU",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Goalkeeper",
+      "Fixo",
+      "Ala",
+      "Pivot"
+    ]
+  },
+  {
+    "id": "water-polo",
+    "name": "Water polo",
+    "icon": "WA",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Goalkeeper",
+      "Center",
+      "Wing",
+      "Driver",
+      "Defender"
+    ]
+  },
+  {
+    "id": "rowing",
+    "name": "Rowing",
+    "icon": "RO",
+    "categories": [
+      "Junior",
+      "U23",
+      "Senior",
+      "Masters"
+    ],
+    "disciplines": [
+      "Sculling",
+      "Sweep"
+    ]
+  },
+  {
+    "id": "equestrian",
+    "name": "Equestrian",
+    "icon": "EQ",
+    "categories": [
+      "Children",
+      "Junior",
+      "Young rider",
+      "Senior"
+    ],
+    "disciplines": [
+      "Dressage",
+      "Show jumping",
+      "Eventing"
+    ]
+  },
+  {
+    "id": "skating",
+    "name": "Skating",
+    "icon": "SK",
+    "categories": [
+      "Youth",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Figure skating",
+      "Speed skating",
+      "Inline skating"
+    ]
+  },
+  {
+    "id": "american-football",
+    "name": "American football",
+    "icon": "AM",
+    "categories": [
+      "Youth",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Quarterback",
+      "Receiver",
+      "Running back",
+      "Lineman",
+      "Defensive back",
+      "Kicker"
+    ]
+  },
+  {
+    "id": "golf",
+    "name": "Golf",
+    "icon": "GO",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Stroke play",
+      "Match play"
+    ]
+  },
+  {
+    "id": "triathlon",
+    "name": "Triathlon",
+    "icon": "TR",
+    "categories": [
+      "Youth",
+      "Junior",
+      "U23",
+      "Senior",
+      "Masters"
+    ],
+    "disciplines": [
+      "Sprint",
+      "Olympic distance",
+      "Long distance"
+    ]
+  },
+  {
+    "id": "squash",
+    "name": "Squash",
+    "icon": "SQ",
+    "categories": [
+      "U9",
+      "U11",
+      "U13",
+      "U15",
+      "U17",
+      "U19",
+      "Senior"
+    ],
+    "disciplines": [
+      "Singles",
+      "Doubles"
+    ]
+  },
+  {
+    "id": "sailing",
+    "name": "Sailing",
+    "icon": "SA",
+    "categories": [
+      "Youth",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Dinghy",
+      "Keelboat",
+      "Windsurfing"
+    ]
+  },
+  {
+    "id": "canoeing",
+    "name": "Canoeing",
+    "icon": "CA",
+    "categories": [
+      "Junior",
+      "U23",
+      "Senior",
+      "Masters"
+    ],
+    "disciplines": [
+      "Sprint",
+      "Slalom",
+      "Marathon"
+    ]
+  },
+  {
+    "id": "chess",
+    "name": "Chess",
+    "icon": "CH",
+    "categories": [
+      "U8",
+      "U10",
+      "U12",
+      "U14",
+      "U16",
+      "U18",
+      "Senior"
+    ],
+    "disciplines": [
+      "Classical",
+      "Rapid",
+      "Blitz"
+    ]
+  },
+  {
+    "id": "esports",
+    "name": "Esports",
+    "icon": "ES",
+    "categories": [
+      "Youth",
+      "Junior",
+      "Senior"
+    ],
+    "disciplines": [
+      "Individual",
+      "Team"
+    ]
+  }
+]
