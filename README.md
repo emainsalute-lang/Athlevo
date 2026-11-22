@@ -1,4 +1,4 @@
-﻿# Academy Hub
+﻿# Athlevo
 
 A multi-sport academy application built with Next.js 16, React 19, TypeScript, Zod, and a Hono API. Records persist in SQLite locally and Cloudflare D1 when hosted. This is a single academy workspace; individual staff roles and invitations are not implemented.
 

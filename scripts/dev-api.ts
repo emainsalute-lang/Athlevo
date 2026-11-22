@@ -47,5 +47,5 @@ catch (e) {
     res.writeHead(500);
     res.end('Local API error');
 } });
-server.listen(8787, '127.0.0.1', () => console.log('Academy API: http://127.0.0.1:8787 | SQLite: outputs/academy.sqlite'));
+server.listen(8787, '127.0.0.1', () => console.log('Athlevo API: http://127.0.0.1:8787 | SQLite: outputs/academy.sqlite'));
 process.on('SIGINT', () => server.close(() => { sqlite.close(); process.exit(0); }));
