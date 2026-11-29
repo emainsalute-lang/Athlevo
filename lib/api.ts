@@ -1,16 +1,43 @@
 import { requestErrorText } from './ui-copy';
 import type { Snapshot, Workspace } from './domain';
 import type { AuthState, PortalUser } from './auth-types';
-const base=()=>{if(process.env.NEXT_PUBLIC_API_ORIGIN)return process.env.NEXT_PUBLIC_API_ORIGIN;if(typeof window!=='undefined'&&['127.0.0.1','localhost'].includes(window.location.hostname)&&process.env.NODE_ENV==='development')return `http://${window.location.hostname}:8787`;return ''};
+const origins=()=>{
+    if(process.env.NEXT_PUBLIC_API_ORIGIN)return [process.env.NEXT_PUBLIC_API_ORIGIN];
+    if(typeof window!=='undefined'&&['127.0.0.1','localhost'].includes(window.location.hostname))
+        return [`http://${window.location.hostname}:8787`,''];
+    return [''];
+};
 export class ApiError extends Error {
     constructor(message: string, public status: number) { super(message); }
 }
-export async function request<T>(path: string, init?: RequestInit): Promise<T> { const res = await fetch(base() + '/api' + path, { ...init, credentials: 'include', headers: { 'Content-Type': 'application/json', ...init?.headers } }).catch(() => { throw new ApiError('Cannot connect to the server. Check your connection and retry.', 0); }); let body: unknown; try {
-    body = await res.json();
-}
-catch {
-    throw new ApiError('The server response could not be read. Try again.', res.status);
-} if (!res.ok) {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    let res: Response | undefined;
+    let networkError = false;
+    let unreadableStatus = 0;
+    for(const origin of origins()){
+        try{
+            const candidate=await fetch(origin+'/api'+path,{...init,credentials:'include',headers:{'Content-Type':'application/json',...init?.headers}});
+            const contentType=candidate.headers.get('content-type')||'';
+            if(!contentType.includes('application/json')&&candidate.status!==204){
+                unreadableStatus=candidate.status;
+                continue;
+            }
+            res=candidate;
+            break;
+        }catch(error){
+            networkError=true;
+        }
+    }
+    if(!res){
+        throw new ApiError(networkError?'Cannot connect to the server. Start the API server and retry.':'The server returned an unreadable response. Start or restart the API server and retry.',unreadableStatus);
+    }
+    let body: unknown;
+    try {
+        body=await res.json();
+    }catch{
+        throw new ApiError(res.status>=500?'The API server is unavailable. Restart it and try again.':'The server returned an unreadable response. Restart the API server and retry.',res.status);
+    }
+    if(!res.ok) {
     if(res.status===404&&path==='/preferences')throw new ApiError('The local server needs restarting. Restart the API server and retry.',404);
     const message = body && typeof body === 'object' && 'error' in body && typeof body.error === 'string' ? body.error : 'Request failed.';
     throw new ApiError(requestErrorText(message), res.status);

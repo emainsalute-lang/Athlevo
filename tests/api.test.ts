@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { api } from '../server/api';
 import { sqliteBinding } from '../server/sqlite';
 import type { Snapshot } from '../lib/domain';
+import { ApiError, request } from '../lib/api';
 const password = 'Local-test-password-2026!';
 function fixture(local = true) { const sqlite = new DatabaseSync(':memory:'); sqlite.exec(readFileSync('migrations/0001_workspace.sql', 'utf8')); sqlite.exec(readFileSync('migrations/0002_portal_auth.sql', 'utf8'));sqlite.exec(readFileSync('migrations/0003_sport_workspace.sql','utf8')); sqlite.exec(readFileSync('migrations/0004_registration_family.sql','utf8'));sqlite.exec(readFileSync('migrations/0005_session_comments.sql','utf8'));sqlite.exec(readFileSync('migrations/0006_account_access.sql','utf8'));sqlite.exec(readFileSync('migrations/0007_operations.sql','utf8')); const env = { DB: sqliteBinding(sqlite), LOCAL_AUTH: local }; const call = (path: string, init: RequestInit = {}) => api.request('http://localhost' + path, init, env); return { sqlite, call, close: () => sqlite.close() }; }
 const json = (data: unknown, cookie?: string): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(data) });
@@ -115,3 +116,18 @@ finally {
 } });
 test('sport selection is validated, saved per user, and available to viewers',async()=>{const f=await setup();try{assert.equal((await f.call('/preferences')).status,401);const empty=await(await f.call('/preferences',{headers:f.headers})).json() as {sportId:string|null};assert.equal(empty.sportId,null);assert.equal((await f.call('/preferences',{...json({sportId:'missing'},f.cookie),method:'PUT'})).status,400);assert.equal((await f.call('/preferences',{...json({sportId:'football'},f.cookie),method:'PUT'})).status,200);await f.call('/staff',json({name:'Swim Viewer',email:'swimmer@example.test',role:'viewer',password},f.cookie));const login=await f.call('/auth/login',json({email:'swimmer@example.test',password}));const cookie=login.headers.get('set-cookie')!.split(';')[0];assert.equal((await f.call('/preferences',{...json({sportId:'swimming'},cookie),method:'PUT'})).status,200);const admin=await(await f.call('/preferences',{headers:f.headers})).json() as {sportId:string};const viewer=await(await f.call('/preferences',{headers:{Cookie:cookie}})).json() as {sportId:string};assert.equal(admin.sportId,'football');assert.equal(viewer.sportId,'swimming')}finally{f.close()}});
 test('sport activity queries exclude updates from other sports',async()=>{const f=await setup();try{for(const [index,sportId]of ['football','swimming'].entries()){assert.equal((await f.call('/workspace',{...json({data:f.snapshot.data,revision:index,summary:'Updated '+sportId,sportId},f.cookie),method:'PUT'})).status,200)}const rows=await(await f.call('/audit?sport=football',{headers:f.headers})).json() as {entries:{summary:string}[]};assert.equal(rows.entries.length,1);assert.match(rows.entries[0].summary,/football/);assert.ok(!rows.entries[0].summary.includes('swimming'))}finally{f.close()}});
+
+test('API client gives an actionable error for an unreadable login response',async()=>{
+    const originalFetch=globalThis.fetch;
+    globalThis.fetch=async()=>new Response('<html>Server unavailable</html>',{status:503,headers:{'Content-Type':'text/html'}});
+    try{
+        await assert.rejects(()=>request('/auth/login',{method:'POST',body:'{}'}),(error:unknown)=>{
+            assert.ok(error instanceof ApiError);
+            assert.equal(error.status,503);
+            assert.match(error.message,/API server is unavailable|unreadable response/i);
+            return true;
+        });
+    }finally{
+        globalThis.fetch=originalFetch;
+    }
+});
