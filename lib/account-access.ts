@@ -1,0 +1,13 @@
+import {request} from './api';
+export type AccessLink={id:string;link:string;expiresAt:string;delivery:'accepted'|'failed'|'not-configured'};
+export type AccessToken={id:string;userId:string;purpose:'invite'|'reset';expiresAt:string;consumedAt:string|null;createdAt:string;name:string;email:string;role:string;activated:number};
+export type AccessStatus={tokens:AccessToken[];emailConfigured:boolean;recoveryEmailAvailable:boolean;mode:'local'|'hosted'};
+export const loadAccess=()=>request<AccessStatus>('/access');
+export const createInvitation=(data:{name:string;email:string;role:string;athleteIds:string[]})=>request<AccessLink>('/access/invite',{method:'POST',body:JSON.stringify(data)});
+export const reissueInvitation=(userId:string)=>request<AccessLink>('/access/reissue',{method:'POST',body:JSON.stringify({userId})});
+export const revokeAccessLink=(id:string)=>request<{ok:boolean}>('/access/revoke',{method:'POST',body:JSON.stringify({id})});
+export const createRecoveryLink=(email:string)=>request<AccessLink>('/access/recovery',{method:'POST',body:JSON.stringify({email})});
+export const requestRecovery=(email:string)=>request<{message:string}>('/auth/recovery/request',{method:'POST',body:JSON.stringify({email})});
+export type AccessDetails={name:string;email:string;purpose:'invite'|'reset';expiresAt:string;mode:'local'|'hosted'};
+export const inspectAccessLink=(token:string)=>request<AccessDetails>('/auth/access/inspect',{method:'POST',body:JSON.stringify({token})});
+export const acceptAccessLink=(token:string,password?:string)=>request<{ok:boolean}>('/auth/access/accept',{method:'POST',body:JSON.stringify({token,password})});

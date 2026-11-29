@@ -8,6 +8,48 @@
       "when": 1795363200000,
       "tag": "0000_workspace",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795363200001,
+      "tag": "0001_portal_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795363200002,
+      "tag": "0002_sport_workspace",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795363200003,
+      "tag": "0003_registration_family",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795363200004,
+      "tag": "0004_session_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795363200005,
+      "tag": "0005_account_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795363200006,
+      "tag": "0006_operations",
+      "breakpoints": true
     }
   ]
 }

@@ -7,3 +7,13 @@ dist/
 *.tsbuildinfo
 .env*
 !.env.example
+
+.next-portal-qa/
+
+.next-sport-qa/
+
+.next-type-qa/
+
+.next-phase2-qa/
+
+.next-phase3-qa/

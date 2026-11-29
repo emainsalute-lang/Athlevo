@@ -1,179 +1,330 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LayoutDashboard, Users, Trophy, Layers3, CalendarDays, Play, Plus, Settings, Download, Upload, Search, ChevronRight, Trash2, RefreshCw, LoaderCircle, Database, ShieldCheck, Video as VideoIcon, Activity, ExternalLink, AlertCircle } from 'lucide-react';
-import { ApiError, loadWorkspace, saveWorkspace, loadAudit } from '@/lib/api';
-import { type Snapshot, type View, type Workspace, type Athlete, type Sport, type Team, type Session, workspaceSchema, updateAthlete, removeAthlete, localDate } from '@/lib/domain';
-import { Modal, AthleteForm, SportForm, TeamForm, SessionForm, VideoForm, AttendanceForm } from './forms';
+
+import { useEffect, useRef, useState } from 'react';
+import { Plus, Download, LoaderCircle, AlertCircle, RefreshCw, Trash2, ExternalLink, ShieldCheck } from 'lucide-react';
+import { ApiError, loadWorkspace, saveWorkspace, loadAudit, getAuth, signOut, type AuditEntry } from '@/lib/api';
+import { type Snapshot, type View, type Workspace, type Athlete, workspaceSchema, updateAthlete, removeAthlete, localDate } from '@/lib/domain';
+import { participantText } from '@/lib/ui-copy';
+import type { AuthState } from '@/lib/auth-types';
+import SportChooser from './sport-chooser';
+import {sportWorkspace,mergeSportBackup,mergeSportSession,sportTerms} from '@/lib/sport-workspace';
+import {getSportPreference,setSportPreference} from '@/lib/api';
+import Login, { Wordmark } from './login';
+import PortalShell from './portal-shell';
+import PlayerAvatar,{PlayerContactDetails} from './player-avatar';
+import {savePlayerProfile,type PlayerSaveOptions} from '@/lib/enrollment-api';
+import CommunicationCenter from './communication-center';
+import AcademySetup from './academy-setup';
+import FamilyPortal from './family-portal';
+import RegistrationCenter from './registration-center';
+import PortalSettings from './portal-settings';
+import { Overview, AthletesView, SportsView, TeamsView, SessionsView, VideosView } from './portal-views';
+import { Modal, AthleteForm, SportForm, TeamForm, VideoForm, AttendanceForm } from './forms';
+import { SessionPlanner } from './session-planner';
+import { CoachesView, DevelopmentView, ReportsView } from './management-views';
+import { MatchesView, CommunicationView } from './management-views';
+import { FacilitiesView, TransportView, AdministrationView } from './management-views';
+import { MatchForm, CommunicationForm } from './competition-finance-forms';
+import { FacilityBookingForm, EquipmentForm, EquipmentLoanForm, MaintenanceForm, KitOrderForm, TransportRouteForm } from './operations-forms';
 type Dialog = {
-    type: 'athlete' | 'profile' | 'sport' | 'team' | 'session' | 'attendance' | 'video';
+    type: 'athlete' | 'profile' | 'sport' | 'team' | 'session' | 'attendance' | 'video' | 'match' | 'communication' | 'facilityBooking' | 'equipment' | 'equipmentLoan' | 'maintenance' | 'kitOrder' | 'transportRoute';
     id?: string;
 } | null;
-const navigation = [['overview', 'Overview', LayoutDashboard], ['athletes', 'Athletes', Users], ['sports', 'Sports & categories', Trophy], ['teams', 'Teams & squads', Layers3], ['sessions', 'Training & attendance', CalendarDays], ['videos', 'Video library', Play]] as const;
 const titles: Record<View, [
     string,
     string
-]> = { overview: ['Academy overview', 'One workspace for every sport, squad, and athlete.'], athletes: ['Athlete directory', 'Every athlete, every stage of development.'], sports: ['Sports & categories', 'Your sports. Your disciplines. Your development pathways.'], teams: ['Teams & squads', 'Connect athletes with the right squad and coach.'], sessions: ['Training & attendance', 'Plan sessions. Record participation. Track commitment.'], videos: ['Video library', 'Keep highlights, training clips, and progress connected.'], settings: ['Workspace settings', 'Academy identity, backups, and recent changes.'] };
+]> = {
+    registrations: ['Registrations', ''],
+    overview: ['Overview', ''],
+    athletes: ['Athletes', ''],
+    teams: ['Teams', ''],
+    sports: ['Categories', ''],
+    sessions: ['Training', ''],
+    videos: ['Videos', ''],
+    settings: ['Settings', ''],
+    library: ['Training library', ''],
+    reports: ['Reports', ''],
+    coaches: ['Coaches', ''],
+    development: ['Development', ''],
+    matches: ['Matches', ''],
+    communication: ['Communication', ''],
+    facilities: ['Facilities', ''],
+    transport: ['Transport', ''],
+    administration: ['Administration', '']
+};
+const views = Object.keys(titles) as View[];
 function download(value: string, name: string, type: string) { const url = URL.createObjectURL(new Blob([value], { type })), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-function initials(name: string) { return name.split(' ').map(w => w[0]).slice(0, 2).join(''); }
 export default function AcademyApp() {
-    const [snapshot, setSnapshot] = useState<Snapshot | null>(null), [view, setView] = useState<View>('overview'), [dialog, setDialog] = useState<Dialog>(null), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [conflict, setConflict] = useState(false), [notice, setNotice] = useState(''), [query, setQuery] = useState(''), [sportFilter, setSportFilter] = useState(''), [categoryFilter, setCategoryFilter] = useState(''), [statusFilter, setStatusFilter] = useState(''), [audit, setAudit] = useState<{
-        id: string;
-        summary: string;
-        createdAt: string;
-        revision: number;
-    }[]>([]), [legacyAvailable, setLegacyAvailable] = useState(false);
+    const [auth, setAuth] = useState<AuthState | null>(null), [booting, setBooting] = useState(true), [snapshot, setSnapshot] = useState<Snapshot | null>(null), [view, setView] = useState<View>('overview'), [dialog, setDialog] = useState<Dialog>(null), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [conflict, setConflict] = useState(false), [notice, setNotice] = useState(''), [audit, setAudit] = useState<AuditEntry[]>([]), [legacyAvailable, setLegacyAvailable] = useState(false), [initialSport, setInitialSport] = useState('');
+    const [showSetup,setShowSetup]=useState(false),[setupDismissed,setSetupDismissed]=useState(false);
+    const [activeSportId,setActiveSportId]=useState(''),[choosingSport,setChoosingSport]=useState(true),[sportBusy,setSportBusy]=useState(false),[sportError,setSportError]=useState('');
+    const [registrationMemberId,setRegistrationMemberId]=useState('');
     const importRef = useRef<HTMLInputElement>(null), saving = useRef(false);
+    const admin = auth?.user?.role === 'admin', canEdit = auth?.user?.role === 'admin' || auth?.user?.role === 'coach';
     async function reload() { setLoading(true); setError(''); try {
-        const result = await loadWorkspace();
-        setSnapshot(result);
+        const s = await loadWorkspace();
+        setSnapshot(s);
         setConflict(false);
+
     }
     catch (e) {
-        setError(e instanceof Error ? e.message : 'Unable to connect to the database.');
+        if (e instanceof ApiError && e.status === 401) {
+            setAuth(a => a ? { ...a, user: null } : a);
+            setSnapshot(null);
+            setDialog(null);
+        }
+        setError(e instanceof Error ? e.message : 'Could not load academy records. Try again.');
     }
     finally {
         setLoading(false);
     } }
-    useEffect(() => { void reload(); try {
+    async function initialize() { setBooting(true); setError(''); try {
+        const a = await getAuth();
+        setAuth(a);
+        if(a.user&&['admin','coach','viewer'].includes(a.user.role)){const preference=await getSportPreference();setActiveSportId(preference.sportId||'');setChoosingSport(!preference.sportId);await reload();}
+    }
+    catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not connect to the server. Try again.');
+    }
+    finally {
+        setBooting(false);
+    } }
+    useEffect(() => { void initialize(); const sync = () => { const v = window.location.hash.slice(1) as View; if (views.includes(v))
+        setView(v); }; sync(); window.addEventListener('popstate', sync); try {
         setLegacyAvailable(!!localStorage.getItem('academy-hub-v2'));
     }
-    catch { } }, []);
-    useEffect(() => { if (view === 'settings')
-        loadAudit().then(r => setAudit(r.entries)).catch(() => setAudit([])); }, [view, snapshot?.revision]);
+    catch { } return () => window.removeEventListener('popstate', sync); }, []);
     useEffect(() => { if (notice) {
-        const timer = setTimeout(() => setNotice(''), 5000);
+        const timer = setTimeout(() => setNotice(''), 6500);
         return () => clearTimeout(timer);
     } }, [notice]);
-    function navigate(v: View) { setView(v); setQuery(''); setSportFilter(''); setCategoryFilter(''); setStatusFilter(''); }
-    async function mutate(recipe: (w: Workspace) => void, summary: string) { if (!snapshot || saving.current || conflict)
+    useEffect(() => {
+        const arabic = snapshot?.data.language === 'ar';
+        document.documentElement.lang = arabic ? 'ar' : 'en';
+        document.documentElement.dir = arabic ? 'rtl' : 'ltr';
+        document.body.classList.toggle('rtl-layout', arabic);
+    }, [snapshot?.data.language]);
+    useEffect(() => {
+        const sync = () => {
+            if (!navigator.onLine || !snapshot) return;
+            let queue: Workspace['sessions'] = [];
+            try { queue = JSON.parse(localStorage.getItem('athlevo-offline-attendance') || '[]'); } catch { queue = []; }
+            if (!queue.length) return;
+            void mutate(w => {
+                for (const pending of queue) {
+                    const index = w.sessions.findIndex(s => s.id === pending.id);
+                    if (index >= 0) w.sessions[index] = mergeSportSession(w, pending, activeSportId);
+                }
+            }, 'Synchronized offline attendance').then(ok => {
+                if (ok) {
+                    localStorage.removeItem('athlevo-offline-attendance');
+                    setNotice('Offline attendance synchronized.');
+                }
+            });
+        };
+        window.addEventListener('online', sync);
+        sync();
+        return () => window.removeEventListener('online', sync);
+    }, [snapshot?.revision, activeSportId]);
+    useEffect(()=>{let ignore=false;if(auth?.user&&activeSportId&&!choosingSport)loadAudit(activeSportId).then(r=>{if(!ignore)setAudit(r.entries)}).catch(()=>{if(!ignore)setAudit([])});else setAudit([]);return()=>{ignore=true}},[auth?.user?.id,activeSportId,choosingSport,snapshot?.revision]);
+    function navigate(v: View) { if(v!=='registrations')setRegistrationMemberId(''); setView(v); setInitialSport(''); setError(''); window.history.pushState(null, '', '#' + v); }
+    async function logout() { if (auth?.mode === 'hosted') {
+        window.top!.location.href = '/signout-with-chatgpt?return_to=%2F';
+        return;
+    } try {
+        await signOut();
+        setAuth(a => a ? { ...a, user: null } : a);
+        setSnapshot(null);
+        setDialog(null);
+        setNotice('');
+        window.history.replaceState(null, '', window.location.pathname);
+        setView('overview');setActiveSportId('');setChoosingSport(true);setShowSetup(false);setSetupDismissed(false);
+    }
+    catch (e) {
+        setNotice(e instanceof Error ? e.message : 'Could not sign out. Try again.');
+    } }
+    async function mutate(recipe: (w: Workspace) => void, summary: string) { if (!snapshot || saving.current || conflict || !canEdit)
         return false; const next = structuredClone(snapshot.data); recipe(next); const parsed = workspaceSchema.safeParse(next); if (!parsed.success) {
-        setNotice(parsed.error.issues[0]?.message || 'Check the form values.');
+        setNotice(parsed.error.issues[0]?.message || 'Check the highlighted fields and try again.');
         return false;
     } saving.current = true; setBusy(true); try {
-        const result = await saveWorkspace(parsed.data, snapshot.revision, summary);
+        const result = await saveWorkspace(parsed.data, snapshot.revision, summary, !choosingSport?activeSportId||undefined:undefined);
         setSnapshot(result);
-        setNotice('Changes saved to database');
+        setNotice('Changes saved.');
+
         return true;
     }
     catch (e) {
         if (e instanceof ApiError && e.status === 409)
             setConflict(true);
-        setNotice(e instanceof Error ? e.message : 'Unable to save.');
+        if (e instanceof ApiError && e.status === 401) {
+            setAuth(a => a ? { ...a, user: null } : a);
+            setSnapshot(null);
+            setDialog(null);
+        }
+        setNotice(e instanceof Error ? e.message : 'Could not save changes. Try again.');
         return false;
     }
     finally {
         saving.current = false;
         setBusy(false);
     } }
+    async function saveAthleteProfile(athlete:Athlete,options?:PlayerSaveOptions){
+        if(!snapshot||saving.current||conflict||!canEdit)return false;
+        saving.current=true;setBusy(true);setNotice('');
+        try{const result=await savePlayerProfile(athlete,snapshot.revision,options);setSnapshot(result);setDialog(null);setNotice('Profile saved.');return true}
+        catch(e){if(e instanceof ApiError&&e.status===409)setConflict(true);if(e instanceof ApiError&&e.status===401){setAuth(a=>a?{...a,user:null}:a);setDialog(null);setSnapshot(null)}setNotice(e instanceof Error?e.message:'Could not save the profile.');return false}
+        finally{saving.current=false;setBusy(false)}
+    }
     async function commit(recipe: (w: Workspace) => void, summary: string) { const ok = await mutate(recipe, summary); if (ok)
         setDialog(null); return ok; }
-    function backup() { if (snapshot)
-        download(JSON.stringify(snapshot.data, null, 2), `athlevo-backup-${localDate()}.json`, 'application/json'); }
-    async function restore(value: unknown) { const parsed = workspaceSchema.safeParse(value); if (!parsed.success) {
-        setNotice('Invalid backup: ' + parsed.error.issues[0]?.message);
-        return;
-    } if (!confirm(`Replace current records with this backup? It contains ${parsed.data.athletes.length} athletes and ${parsed.data.teams.length} teams. Export current records first if needed.`))
-        return; await mutate(w => Object.assign(w, parsed.data), 'Restored workspace backup'); }
-    function exportCSV() { if (!snapshot)
-        return; const cell = (v: string) => '"' + v.replace(/^[=+@\-\t\r]/, "'$&").replace(/"/g, '""') + '"'; const rows = [['Name', 'Sport', 'Category', 'Discipline', 'Date of birth', 'Nationality', 'Status', 'Level', 'Contact', 'Email'], ...snapshot.data.athletes.map(a => [a.name, snapshot.data.sports.find(s => s.id === a.sport)?.name || '', a.category, a.discipline, a.dob, a.nationality, a.status, a.level, a.contact, a.email])]; download('\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\r\n'), `athletes-${localDate()}.csv`, 'text/csv;charset=utf-8'); }
-    if (loading && !snapshot)
-        return <div className="loading-screen"><span className="brandmark">A</span><h1>Athlevo</h1><LoaderCircle className="spin"/><p>Connecting to your academy...</p></div>;
+    async function openRegisteredProfile(id:string){
+        if(busy||saving.current)throw Error('Wait for the current save to finish.');
+        const person=snapshot?.data.athletes.find(a=>a.id===id);
+        if(!person)throw Error('This registration is no longer available. Refresh the records.');
+        if(person.sport!==activeSportId)await setSportPreference(person.sport);
+        setActiveSportId(person.sport);setChoosingSport(false);setInitialSport(person.sport);setNotice('');setError('');setView('athletes');setDialog({type:'profile',id});window.history.pushState(null,'','#athletes');
+    }
+    async function chooseSport(id:string){if(saving.current||busy||sportBusy)return;setSportBusy(true);setSportError('');try{await setSportPreference(id);setActiveSportId(id);setChoosingSport(false);setDialog(null);setView('overview');setInitialSport(id);setNotice('');setError('');window.history.replaceState(null,'','#overview');setAudit([])}catch(e){setSportError(e instanceof Error?e.message:'Could not open this sport. Try again.')}finally{setSportBusy(false)}}
+    function backup(){if(!snapshot||!activeSportId)return;download(JSON.stringify(sportWorkspace(snapshot.data,activeSportId),null,2),'athlevo-'+activeSportId+'-backup-'+localDate()+'.json','application/json')}
+    function exportCSV(){if(!snapshot||!activeSportId)return;const scoped=sportWorkspace(snapshot.data,activeSportId);const cell=(s:string)=>'"'+s.replace(/^[=+@\-\t\r]/,"'$&").replace(/"/g,'""')+'"';const rows=[['Name','Sport','Category',sportTerms(activeSportId).role,'Date of birth','Nationality','Status','Level','Contact','Email'],...scoped.athletes.map(a=>[a.name,scoped.sports[0].name,a.category,a.discipline,a.dob,a.nationality,a.status,a.level,a.contact,a.email])];download('\uFEFF'+rows.map(r=>r.map(cell).join(',')).join('\r\n'),'athlevo-'+activeSportId+'-'+sportTerms(activeSportId).participants.toLowerCase()+'-'+localDate()+'.csv','text/csv;charset=utf-8')}
+    async function restore(value:unknown){if(!admin||!snapshot)return;const parsed=workspaceSchema.safeParse(value);if(!parsed.success){setNotice('Invalid backup: '+parsed.error.issues[0]?.message);return}const selected=snapshot.data.sports.find(s=>s.id===activeSportId);if(!parsed.data.sports.some(s=>s.id===activeSportId)){setNotice('Choose a backup containing '+selected?.name+' records.');return}if(confirm('Replace '+selected?.name+' records from this backup? Other sports and staff accounts will be kept.'))await mutate(w=>Object.assign(w,mergeSportBackup(w,parsed.data,activeSportId)),'Restored sport backup')}
+    if (booting)
+        return <div className="portal-loading"><div className="portal-loading-card"><Wordmark /><LoaderCircle size={22} className="spin"/><h1>Opening your portal</h1><p>Checking your secure session and academy access…</p></div></div>;
+    if (!auth?.user)
+        return <Login auth={auth} error={error} onRetry={() => void initialize()} onSignedIn={a => { setAuth(a); setError('');setActiveSportId('');setChoosingSport(true);setAudit([]); if(a.user&&['admin','coach','viewer'].includes(a.user.role))void reload(); }}/>;
+    if(auth.user.role==='parent'||auth.user.role==='player')return <FamilyPortal auth={auth} onLogout={()=>void logout()}/>;
     if (!snapshot)
-        return <div className="loading-screen"><AlertCircle size={40}/><h1>Unable to load your academy</h1><p>{error}</p><button className="primary" onClick={() => void reload()}><RefreshCw size={16}/>Retry connection</button><p className="notice">Local development: start both the Next.js app and the API server, and apply the database migration.</p></div>;
-    const data = snapshot.data, sport = (id: string) => data.sports.find(s => s.id === id)!, team = (id: string) => data.teams.find(t => t.id === id)!, athlete = (id: string) => data.athletes.find(a => a.id === id)!;
-    const filtered = data.athletes.filter(a => (a.name + ' ' + a.discipline + ' ' + a.nationality).toLowerCase().includes(query.toLowerCase()) && (!sportFilter || a.sport === sportFilter) && (!categoryFilter || a.category === categoryFilter) && (!statusFilter || a.status === statusFilter));
-    const videos = data.athletes.flatMap(a => a.videos.map(v => ({ a, v })));
-    const categories = sportFilter ? sport(sportFilter).categories : [...new Set(data.sports.flatMap(s => s.categories))];
-    const ranked = data.sports.map(s => ({ ...s, count: data.athletes.filter(a => a.sport === s.id).length })).filter(s => s.count).sort((a, b) => b.count - a.count);
-    function sportAthletes(id: string) { navigate('athletes'); setSportFilter(id); }
-    const actions: Record<View, [
-        string,
-        () => void
-    ]> = { overview: ['Add athlete', () => setDialog({ type: 'athlete' })], athletes: ['Add athlete', () => setDialog({ type: 'athlete' })], sports: ['Add sport', () => setDialog({ type: 'sport' })], teams: ['Create team', () => setDialog({ type: 'team' })], sessions: ['Plan session', () => setDialog({ type: 'session' })], videos: ['Add video', () => setDialog({ type: 'video' })], settings: ['Export backup', backup] };
-    function table(list: Athlete[]) { return list.length ? <div className="tablewrap"><table><thead><tr><th>Athlete</th><th>Sport / discipline</th><th>Category</th><th>Level</th><th>Status</th><th>Videos</th><th /></tr></thead><tbody>{list.map((a, i) => <tr key={a.id}><td><button className="person" onClick={() => setDialog({ type: 'profile', id: a.id })}><span className={`initials color${i % 5}`}>{initials(a.name)}</span><span><b>{a.name}</b><small>{a.nationality || 'Nationality not set'}</small></span></button></td><td><b className="normal">{sport(a.sport).name}</b><small>{a.discipline}</small></td><td><span className="pill">{a.category}</span></td><td>{a.level}</td><td><span className={`status ${a.status === 'Active' ? 'active' : ''}`}>{a.status}</span></td><td>{a.videos.length} clips</td><td><button className="textbutton" onClick={() => setDialog({ type: 'profile', id: a.id })}>View profile</button></td></tr>)}</tbody></table></div> : <Empty title={query || sportFilter || categoryFilter || statusFilter ? 'No athletes match your filters' : 'Your next generation starts here'} text="Register athletes and organize their sporting journey." onClick={() => setDialog({ type: 'athlete' })} label="Add athlete"/>; }
-    function filters() { return <div className="toolbar"><div className="searchfield"><Search size={17}/><input aria-label="Search athletes" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search athletes, disciplines, nationalities..."/></div><select aria-label="Filter sport" value={sportFilter} onChange={e => { setSportFilter(e.target.value); setCategoryFilter(''); }}><option value="">All sports</option>{data.sports.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select><select aria-label="Filter category" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}><option value="">All categories</option>{categories.map(c => <option key={c}>{c}</option>)}</select><select aria-label="Filter status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All statuses</option>{['Active', 'Trial', 'Inactive'].map(s => <option key={s}>{s}</option>)}</select></div>; }
-    function sessionCard(s: Session) { return <button key={s.id} className="sessioncard" onClick={() => setDialog({ type: 'attendance', id: s.id })}><span className="dateblock">{s.date.slice(8)}<small>{new Date(s.date + 'T12:00:00').toLocaleDateString('en', { month: 'short' })}</small></span><span className="sessioninfo"><b>{s.title}</b><small>{team(s.team).name} · {s.date} · {s.time}</small><small>{s.location || 'Location to be set'} · {Object.keys(s.attendance).length ? `${Object.values(s.attendance).filter(v => v === 'Present').length} present / ${Object.keys(s.attendance).length} recorded` : 'Attendance not recorded'}</small></span></button>; }
-    let content: ReactNode;
-    if (view === 'overview') {
-        const next = data.sessions.filter(s => s.date >= localDate()).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 3);
-        content = <><div className="hero"><div><span className="eyebrow">ONE ACADEMY. EVERY POSSIBILITY.</span><h2>Great athletes start<br />with a strong foundation.</h2><p>Connect your sports, people, and progress.</p><button onClick={() => navigate('sports')}>Explore sports</button></div><div className="heroart" aria-hidden="true"><div className="orbit one"/><div className="orbit two"/><div className="orb"/><span className="artlabel">DEVELOP / GROW / ACHIEVE</span></div></div><div className="overviewgrid"><section className="panel"><div className="sectiontitle"><h2>Your sports</h2><button className="textbutton" onClick={() => navigate('sports')}>Manage sports</button></div><p className="muted panelintro">Athletes by sporting discipline</p>{ranked.length ? ranked.map(s => <button className="sportbar" key={s.id} onClick={() => sportAthletes(s.id)}><span className="sporticon">{s.icon}</span><span className="barcontent"><span>{s.name}<b>{s.count}</b></span><span className="bartrack"><span style={{ width: `${s.count / data.athletes.length * 100}%` }}/></span></span></button>) : <div className="scheduleempty"><Trophy size={35}/><h3>A home for every sport</h3><p className="muted">{data.sports.length} configurable sport templates.<br />Start by registering your first athlete.</p><button onClick={() => setDialog({ type: 'athlete' })}>Register athlete</button></div>}</section><section className="panel"><div className="sectiontitle"><h2>Next on the schedule</h2><button className="textbutton" onClick={() => navigate('sessions')}>View all</button></div>{next.length ? next.map(sessionCard) : <div className="scheduleempty"><CalendarDays size={35}/><h3>Make room for progress</h3><p className="muted">Plan your next training session and<br />keep your squad on the same page.</p><button onClick={() => setDialog({ type: 'session' })}>Plan a session</button></div>}<div className="quicklinks"><button onClick={() => setDialog({ type: 'team' })}>Create a team</button><button onClick={() => setDialog({ type: 'video' })}>Add a video</button></div></section></div><div className="sectiontitle"><h2>Recent athletes <span>{data.athletes.length}</span></h2><button className="textbutton" onClick={() => navigate('athletes')}>View all athletes</button></div>{table(data.athletes.slice(-5).reverse())}</>;
+        return <div className="portal-loading"><Wordmark /><AlertCircle size={24}/><h1>{loading ? 'Loading records' : 'Could not load records'}</h1>{error && <p>{error}</p>}<button className="primary" onClick={() => void reload()} disabled={loading}>Retry</button><button className="text-link" onClick={() => void logout()}>Sign out</button></div>;
+    const fullData=snapshot.data,selectedSport=fullData.sports.find(s=>s.id===activeSportId),terms=sportTerms(activeSportId);
+    if(admin&&(showSetup||(!setupDismissed&&!fullData.onboarding?.completedAt&&(!!fullData.onboarding||(!fullData.athletes.length&&!fullData.teams.length)))))return <AcademySetup data={fullData} busy={busy} onSave={mutate} onReload={reload} onClose={()=>{setShowSetup(false);setSetupDismissed(true)}} onFinish={async id=>{setShowSetup(false);setSetupDismissed(true);await chooseSport(id)}}/>;
+    if(choosingSport||!selectedSport)return <><SportChooser data={fullData} user={auth.user} currentSportId={activeSportId} busy={sportBusy||busy} error={sportError} onChoose={id=>void chooseSport(id)} onAdd={admin?()=>setDialog({type:'sport'}):undefined} onBack={selectedSport?()=>{setChoosingSport(false);setSportError('')}:undefined} onLogout={()=>void logout()} signOutHref={auth.mode==='hosted'?'/signout-with-chatgpt?return_to=%2F':undefined}/>{dialog?.type==='sport'&&<Modal onClose={()=>{if(!busy)setDialog(null)}}>{notice&&<div className="form-error" role="alert">{participantText(notice,activeSportId)}</div>}<SportForm busy={busy} onSave={s=>{if(fullData.sports.some(existing=>existing.name.toLowerCase()===s.name.toLowerCase())){setNotice('This sport already exists.');return Promise.resolve(false)}return commit(w=>w.sports.push(s),'Added sport')}}/></Modal>}</>;
+    const pageTitles={...titles,overview:['Overview',''],athletes:[terms.participants,''],teams:[terms.groups,''],sports:['Categories','']} as Record<View,[string,string]>;
+    const data = sportWorkspace(fullData,activeSportId), sport = (id: string) => data.sports.find(s => s.id === id)!, team = (id: string) => data.teams.find(t => t.id === id)!, athlete = (id: string) => data.athletes.find(a => a.id === id)!;
+    const create = () => setDialog({ type: view === 'sports' ? 'sport' : view === 'teams' ? 'team' : view === 'sessions' ? 'session' : view === 'videos' ? 'video' : 'athlete' });
+    const labels: Partial<Record<View, string>> = { overview: terms.participant==='player'?'Add player':'Add athlete', athletes: terms.participant==='player'?'Add player':'Add athlete', teams: 'Add team', sessions: 'Plan session', videos: 'Add video' };
+    const content = view === 'registrations' ? <RegistrationCenter workspace={fullData} sportId={activeSportId} auth={auth} onChanged={reload} initialMemberId={registrationMemberId}/> : view === 'overview' ? <Overview coach={auth.user.role==='coach'} data={data} audit={audit} onNavigate={navigate} onProfile={id => {setNotice('');setDialog({ type: 'profile', id })}} onSession={id => setDialog({ type: 'attendance', id })} onCreate={() => setDialog({ type: 'athlete' })} canEdit={canEdit}/> : view === 'athletes' ? <AthletesView key={activeSportId} data={data} searchWorkspace={fullData} initialSport={initialSport} onProfile={id => {void openRegisteredProfile(id).catch(e=>setNotice(e instanceof Error?e.message:'Could not open the profile.'))}} onCreate={create} canEdit={canEdit}/> : view === 'sports' ? <SportsView data={data} admin={admin} onConfigure={id => setDialog({ type: 'sport', id })} onAthletes={id => { navigate('athletes'); setInitialSport(id); }}/> : view === 'teams' ? <TeamsView data={data} onOpen={id => setDialog({ type: 'team', id })} onCreate={create} canEdit={canEdit}/> : view === 'coaches' ? <CoachesView data={data} canEdit={canEdit}/> : view === 'sessions' ? <SessionsView data={data} onOpen={id => setDialog({ type: 'attendance', id })} onCreate={create} canEdit={canEdit}/> : view === 'matches' ? <MatchesView data={data} canEdit={canEdit} onCreate={() => setDialog({type:'match'})} onOpen={id => setDialog({type:'match',id})}/> : view === 'communication' ? <CommunicationCenter key={activeSportId} data={data} role={auth.user.role}/> : view === 'facilities' ? <FacilitiesView data={data} canEdit={canEdit} onBooking={()=>setDialog({type:'facilityBooking'})} onEquipment={()=>setDialog({type:'equipment'})} onLoan={()=>setDialog({type:'equipmentLoan'})} onMaintenance={()=>setDialog({type:'maintenance'})} onKit={()=>setDialog({type:'kitOrder'})}/> : view === 'transport' ? <TransportView data={data} canEdit={canEdit} onRoute={()=>setDialog({type:'transportRoute'})}/> : view === 'administration' ? <AdministrationView data={data} audit={audit} canEdit={canEdit} onSaveFilter={name=>void mutate(w=>{w.savedReports=w.savedReports||[];w.savedReports.push({id:crypto.randomUUID(),name,type:'Conversion',filters:{branch:w.activeBranch||'',sport:activeSportId},createdAt:new Date().toISOString()})},'Saved report filter')} onArchive={()=>{const athlete=data.athletes[0];if(!athlete){setNotice('No record available to archive.');return}if(confirm(`Archive ${athlete.name}?`))void mutate(w=>{w.archivedRecords=w.archivedRecords||[];w.archivedRecords.push({id:crypto.randomUUID(),recordType:'Athlete',recordId:athlete.id,snapshot:athlete,reason:'Archived from administration',archivedAt:new Date().toISOString(),archivedBy:auth.user?.name||'Staff'})    }    ,'Archived athlete record')}} onAddBranch={()=>{const name=prompt('Branch name');if(!name)return;const code=prompt('Branch code',name.slice(0,3).toUpperCase())||name.slice(0,3).toUpperCase();void mutate(w=>{w.branches=w.branches||[];w.branches.push({id:crypto.randomUUID(),name:name.trim(),code:code.trim().toUpperCase(),address:'',active:true})}    ,'Added academy branch')}} onRestore={archiveId=>void mutate(w=>{const archive=w.archivedRecords?.find(r=>r.id===archiveId);if(!archive||archive.restoredAt)return;if(archive.recordType==='Athlete'){const athlete=archive.snapshot as Athlete;if(!w.athletes.some(a=>a.id===athlete.id))w.athletes.push(athlete)}archive.restoredAt=new Date().toISOString()}    ,'Restored archived athlete')}/> : view === 'development' ? <DevelopmentView data={data} onProfile={id => {setNotice('');setDialog({ type: 'profile', id })}}/> : view === 'reports' ? <ReportsView data={data} onProfile={id => {setNotice('');setDialog({ type: 'profile', id })}}/> : view === 'videos' ? <VideosView data={data} onProfile={id => {setNotice('');setDialog({ type: 'profile', id })}} onCreate={create} canEdit={canEdit}/> : <PortalSettings onSetup={()=>setShowSetup(true)} data={data} auth={auth} sportName={selectedSport.name} busy={busy} onRename={name => mutate(w => w.academy = name, 'Updated academy name')} onBackup={backup} onImport={() => importRef.current?.click()} onCSV={exportCSV} legacyAvailable={legacyAvailable} onLegacy={() => { try {
+        void restore(JSON.parse(localStorage.getItem('academy-hub-v2') || 'null'));
     }
-    else if (view === 'athletes')
-        content = <>{filters()}<div className="sectiontitle"><h2>All athletes <span>{filtered.length}</span></h2><button onClick={exportCSV}><Download size={15}/>Export CSV</button></div>{table(filtered)}</>;
-    else if (view === 'sports')
-        content = <><div className="info"><ShieldCheck size={19}/><span>Editable academy templates. Confirm age eligibility, weight classes, and competition rules with your federation.</span></div><div className="toolbar"><div className="searchfield"><Search size={17}/><input aria-label="Find a sport" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a sport..."/></div><span className="muted">{data.sports.length} sports · Add any other sport</span></div><div className="cards">{data.sports.filter(s => s.name.toLowerCase().includes(query.toLowerCase())).map((s, i) => <article className="sportcard" key={s.id}><div className="sportcardhead"><span className={`sporticon color${i % 5}`}>{s.icon}</span><button className="textbutton" onClick={() => setDialog({ type: 'sport', id: s.id })}>Configure</button></div><h2>{s.name}</h2><p className="muted">{data.athletes.filter(a => a.sport === s.id).length} athletes · {data.teams.filter(t => t.sport === s.id).length} teams</p><div className="pills">{s.categories.map(c => <span className="pill" key={c}>{c}</span>)}</div><p className="disciplines">{s.disciplines.join(' · ')}</p><button className="cardbottom" onClick={() => sportAthletes(s.id)}>View athletes</button></article>)}</div></>;
-    else if (view === 'teams')
-        content = data.teams.length ? <div className="cards">{data.teams.map(t => <article className="teamcard" key={t.id}><div className="sportcardhead"><span className="sporticon">{sport(t.sport).icon}</span><span className="pill">{t.category}</span></div><h2>{t.name}</h2><p className="muted">{sport(t.sport).name} · {t.coach || 'Coach not assigned'}</p><div className="teamcount">{t.members.length}<small>athletes on roster</small></div><button onClick={() => setDialog({ type: 'team', id: t.id })}>Manage roster</button></article>)}</div> : <Empty title="Build your first squad" text="Organize athletes by sport and category, then assign their coach." label="Create team" onClick={() => setDialog({ type: 'team' })}/>;
-    else if (view === 'sessions')
-        content = data.sessions.length ? <div className="sessionlist">{[...data.sessions].sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).map(sessionCard)}</div> : <Empty title="No training sessions planned yet" text="Create a team, plan training, and start recording attendance." label="Plan session" onClick={() => setDialog({ type: 'session' })}/>;
-    else if (view === 'videos') {
-        const list = filtered.flatMap(a => a.videos.map(v => ({ a, v })));
-        content = <>{filters()}{list.length ? <div className="cards">{list.map(({ a, v }) => <article className="videocard" key={v.id}><a className="videoart" href={v.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${v.title}`}><span className="play"><Play size={28}/></span><span className="videotype">{v.type}</span></a><div className="videobody"><h3>{v.title}</h3><p className="muted">{a.name} · {sport(a.sport).name}</p><button className="textbutton" onClick={() => setDialog({ type: 'profile', id: a.id })}>Open athlete profile</button></div></article>)}</div> : <Empty title="Your next great moment belongs here" text="Keep training footage and competition highlights on the athlete’s record." label="Add video link" onClick={() => setDialog({ type: 'video' })}/>}</>;
-    }
-    else
-        content = <div className="panel settings"><h2>Academy identity</h2><form onSubmit={e => { e.preventDefault(); const name = String(new FormData(e.currentTarget).get('academy')).trim(); void mutate(w => w.academy = name, 'Updated academy name'); }}><label>Academy name<input name="academy" defaultValue={data.academy} required maxLength={100}/></label><button className="primary" disabled={busy}>Save name</button></form><hr /><h2>Backup & restore</h2><p className="muted">Export sports, athletes, teams, attendance, and video links in one portable backup.</p><div className="buttonrow"><button onClick={backup}><Download size={16}/>Export backup</button><button disabled={busy} onClick={() => importRef.current?.click()}><Upload size={16}/>Import backup</button><button onClick={exportCSV}>Export athletes CSV</button></div>{legacyAvailable && <div className="info legacy"><span>A previous browser workspace was found.</span><button disabled={busy} onClick={() => { try {
-            void restore(JSON.parse(localStorage.getItem('academy-hub-v2') || 'null'));
-        }
-        catch {
-            setNotice('Previous browser data could not be read.');
-        } }}>Import browser records</button></div>}<hr /><h2>Database & access</h2><p className="muted">Records are saved through the API to a persistent database, with revision checks to prevent silent overwrites. This hosted workspace uses the site’s private access controls. Individual staff roles and a member invitation system are not configured.</p><p className="muted">Videos remain at your provider. The app saves their links.</p><hr /><h2>Recent changes</h2>{audit.length ? audit.map(e => <div className="auditrow" key={e.id}><span>{e.summary}<small>{new Date(e.createdAt).toLocaleString()}</small></span><span className="pill">v{e.revision}</span></div>) : <p className="muted">Changes will appear here after your first save.</p>}</div>;
+    catch {
+        setNotice('Could not read the records saved in this browser.');
+    } }} onNotice={setNotice} onLanguage={language=>{void mutate(w=>{w.language=language},language==='ar'?'Enabled Arabic interface':'Enabled English interface')}} onBranch={branch=>{void mutate(w=>{w.activeBranch=branch||undefined},branch?'Changed active branch':'Cleared active branch')}} onPermission={(userId,key,value)=>{void mutate(w=>{w.staffPermissions=w.staffPermissions||{};w.staffPermissions[userId]={...(w.staffPermissions[userId]||{}),[key]:value}},'Updated staff permissions')}} />;
     function modalContent() {
         if (!dialog)
             return null;
         const id = dialog.id;
         if (dialog.type === 'athlete')
-            return <AthleteForm athlete={id ? athlete(id) : undefined} sports={data.sports} busy={busy} onSave={a => commit(w => updateAthlete(w, a), id ? 'Updated athlete profile' : 'Registered athlete')}/>;
+            return <AthleteForm existing={data.athletes} athlete={id ? athlete(id) : undefined} sports={data.sports} busy={busy} onSave={saveAthleteProfile}/>;
         if (dialog.type === 'sport')
-            return <SportForm sport={id ? sport(id) : undefined} busy={busy} onSave={s => { if (data.sports.some(x => x.id !== s.id && x.name.toLowerCase() === s.name.toLowerCase())) {
-                setNotice('A sport with this name already exists.');
-                return Promise.resolve(false);
-            } return commit(w => { const i = w.sports.findIndex(x => x.id === s.id); if (i < 0)
-                w.sports.push(s);
-            else
-                w.sports[i] = s; }, id ? 'Updated sport categories' : 'Added sport'); }}/>;
+            return <SportForm sport={id ? sport(id) : undefined} busy={busy} onSave={s => {
+                    if (data.sports.some(x => x.id !== s.id && x.name.toLowerCase() === s.name.toLowerCase())) {
+                        setNotice('A sport with this name already exists.');
+                        return Promise.resolve(false);
+                    }
+                    return commit(w => {
+                        const i = w.sports.findIndex(x => x.id === s.id);
+                        if (i < 0)
+                            w.sports.push(s);
+                        else
+                            w.sports[i] = s;
+                    }, id ? 'Updated sport categories' : 'Added sport');
+                }}/>;
         if (dialog.type === 'team')
-            return <TeamForm team={id ? team(id) : undefined} data={data} busy={busy} onSave={t => commit(w => { const i = w.teams.findIndex(x => x.id === t.id); if (i < 0)
-                w.teams.push(t);
-            else
-                w.teams[i] = t; }, id ? 'Updated team roster' : 'Created team')} onDelete={id ? () => { if (confirm('Delete this team and all its training sessions?'))
-                void commit(w => { w.teams = w.teams.filter(t => t.id !== id); w.sessions = w.sessions.filter(s => s.team !== id); }, 'Deleted team'); } : undefined}/>;
+            return <TeamForm team={id ? team(id) : undefined} data={data} busy={busy} onSave={t => commit(w => {
+                    const i = w.teams.findIndex(x => x.id === t.id);
+                    if (i < 0)
+                        w.teams.push(t);
+                    else
+                        w.teams[i] = t;
+                }, id ? 'Updated team roster' : 'Created team')} onDelete={id ? () => {
+                    if (confirm('Delete this team and all its training sessions?'))
+                        void commit(w => { w.teams = w.teams.filter(t => t.id !== id); w.sessions = w.sessions.filter(s => s.team !== id); }, 'Deleted team');
+                } : undefined}/>;
         if (dialog.type === 'session')
-            return <SessionForm session={data.sessions.find(s => s.id === id)} teams={data.teams} busy={busy} onSave={s => commit(w => { const i = w.sessions.findIndex(x => x.id === s.id); if (i < 0)
-                w.sessions.push(s);
-            else
-                w.sessions[i] = s; }, id ? 'Updated training session' : 'Planned training session')}/>;
+            return <SessionPlanner currentUserName={auth?.user?.name} session={data.sessions.find(s => s.id === id)} teams={data.teams} drills={data.drills||[]} busy={busy} onSave={s => {
+                    const conflictSession = data.sessions.find(x => x.id !== s.id && x.team === s.team && x.date === s.date && x.time === s.time && !x.cancelled);
+                    if (conflictSession) {
+                        setNotice(`Session conflict: "${conflictSession.title}" is already planned at ${s.time}.`);
+                        return Promise.resolve(false);
+                    }
+                    return commit(w => {
+                    const i = w.sessions.findIndex(x => x.id === s.id);
+                    if (i < 0)
+                        w.sessions.push(mergeSportSession(w,s,activeSportId));
+                    else
+                        w.sessions[i] = mergeSportSession(w,s,activeSportId);
+                }, id ? 'Updated training session' : 'Planned training session');
+                }}/>;
         if (dialog.type === 'attendance') {
             const s = data.sessions.find(x => x.id === id)!;
-            return <AttendanceForm session={s} team={team(s.team)} athletes={data.athletes} busy={busy} onSave={s => commit(w => w.sessions[w.sessions.findIndex(x => x.id === s.id)] = s, 'Recorded attendance')} onEdit={() => setDialog({ type: 'session', id })} onDelete={() => { if (confirm('Delete this session and its attendance records?'))
-                void commit(w => w.sessions = w.sessions.filter(s => s.id !== id), 'Deleted training session'); }}/>;
+            return <AttendanceForm key={s.id} user={auth?.user||undefined} session={s} team={team(s.team)} athletes={data.athletes} drills={data.drills||[]} busy={busy} onSave={s => {
+                    if (!navigator.onLine) {
+                        const queue = JSON.parse(localStorage.getItem('athlevo-offline-attendance') || '[]') as typeof s[];
+                        localStorage.setItem('athlevo-offline-attendance', JSON.stringify([...queue.filter(q => q.id !== s.id), s]));
+                        setNotice('Offline: attendance saved on this device and queued for synchronization.');
+                        return Promise.resolve(true);
+                    }
+                    return commit(w => w.sessions[w.sessions.findIndex(x => x.id === s.id)] = mergeSportSession(w,s,activeSportId), 'Recorded attendance');
+                }} onEdit={() => setDialog({ type: 'session', id })} onDelete={() => {
+                    if (confirm('Delete this session and its attendance records?'))
+                        void commit(w => w.sessions = w.sessions.filter(s => s.id !== id), 'Deleted training session');
+                }}/>;
         }
         if (dialog.type === 'video')
-            return <VideoForm athletes={data.athletes} athleteId={id} busy={busy} onSave={(id, v) => commit(w => w.athletes.find(a => a.id === id)!.videos.push(v), 'Added athlete video')}/>;
+            return <VideoForm sportId={activeSportId} athletes={data.athletes} athleteId={id} busy={busy} onSave={(id, v) => commit(w => w.athletes.find(a => a.id === id)!.videos.push(v), 'Added video link')}/>;
+        if (dialog.type === 'match')
+            return <MatchForm key={id||'new-match'} match={id ? data.matches?.find(m => m.id === id) : undefined} teams={data.teams} athletes={data.athletes} busy={busy} canEditStatistics={canEdit} onSave={match => commit(w => {
+                w.matches = w.matches || [];
+                const index = w.matches.findIndex(m => m.id === match.id);
+                if (index < 0) w.matches.push(match); else w.matches[index] = match;
+            }, id ? 'Updated match record' : 'Added match')}/>;
+        if (dialog.type === 'communication')
+            return <CommunicationForm busy={busy} onSave={message => commit(w => {
+                w.communications = w.communications || [];
+                w.communications.push(message);
+            }, 'Sent or scheduled communication')}/>;
+        if (dialog.type === 'facilityBooking')
+            return <FacilityBookingForm teams={data.teams} busy={busy} onSave={booking => {
+                const conflict=(data.facilityBookings||[]).find(b=>b.id!==booking.id&&b.name.toLowerCase()===booking.name.toLowerCase()&&b.date===booking.date&&booking.start<b.end&&booking.end>b.start);
+                if(conflict){setNotice(`Facility conflict: ${conflict.name} is reserved ${conflict.start}–${conflict.end}.`);return Promise.resolve(false)}
+                return commit(w=>{w.facilityBookings=w.facilityBookings||[];w.facilityBookings.push(booking)},'Created facility reservation');
+            }}/>;
+        if (dialog.type === 'equipment')
+            return <EquipmentForm busy={busy} onSave={item=>commit(w=>{w.equipment=w.equipment||[];w.equipment.push(item)},'Added equipment inventory')}/>;
+        if (dialog.type === 'equipmentLoan')
+            return <EquipmentLoanForm equipment={data.equipment||[]} busy={busy} onSave={loan=>commit(w=>{
+                w.equipmentLoans=w.equipmentLoans||[];w.equipmentLoans.push(loan);
+                const item=(w.equipment||[]).find(i=>i.id===loan.equipment);if(item)item.available=Math.max(0,item.available-1);
+            },'Recorded equipment checkout')}/>;
+        if (dialog.type === 'maintenance')
+            return <MaintenanceForm busy={busy} onSave={request=>commit(w=>{w.maintenanceRequests=w.maintenanceRequests||[];w.maintenanceRequests.push(request)},'Submitted maintenance request')}/>;
+        if (dialog.type === 'kitOrder')
+            return <KitOrderForm athletes={data.athletes} busy={busy} onSave={order=>commit(w=>{w.kitOrders=w.kitOrders||[];w.kitOrders.push(order)},'Created kit order')}/>;
+        if (dialog.type === 'transportRoute')
+            return <TransportRouteForm athletes={data.athletes} busy={busy} onSave={route=>commit(w=>{w.transportRoutes=w.transportRoutes||[];w.transportRoutes.push(route)},'Created transport route')}/>;
         const a = athlete(id!);
         if (!a)
             return null;
-        return <><p className="eyebrow">{sport(a.sport).name} / {a.category}</p><h2>{a.name}</h2><p className="muted">{a.discipline} · {a.level} <span className="pill">{a.status}</span></p><div className="details">{[['Date of birth', a.dob], ['Nationality', a.nationality], ['Division', a.gender], ['Classification', a.classification], ['Squad number', a.number], ['Joined', a.joined], ['Guardian / emergency contact', a.contact], ['Email', a.email], ['Teams', data.teams.filter(t => t.members.includes(a.id)).map(t => t.name).join(', ')]].map(([k, v]) => <div key={k}><small>{k}</small><b>{v || 'Not set'}</b></div>)}</div><h3>Coach notes</h3><p className="prewrap">{a.notes || 'No notes yet.'}</p><div className="sectiontitle"><h3>Video collection</h3><button onClick={() => setDialog({ type: 'video', id: a.id })}><Plus size={14}/>Add link</button></div>{a.videos.length ? a.videos.map(v => <div key={v.id} className="videorow"><a href={v.url} target="_blank" rel="noopener noreferrer">{v.title}<small>{v.type}</small></a><button disabled={busy} aria-label={`Remove ${v.title}`} onClick={() => { if (confirm('Remove this video link?'))
-            void mutate(w => { const x = w.athletes.find(x => x.id === a.id)!; x.videos = x.videos.filter(x => x.id !== v.id); }, 'Removed video link'); }}><Trash2 size={16}/></button></div>) : <p className="muted">No clips yet. Add a training video or a highlight.</p>}<div className="actions"><button className="danger" disabled={busy} onClick={() => { if (confirm(`Delete ${a.name}, team memberships, and attendance records?`))
-            void commit(w => removeAthlete(w, a.id), 'Deleted athlete'); }}>Delete athlete</button><button className="primary" onClick={() => setDialog({ type: 'athlete', id: a.id })}>Edit profile</button></div></>;
+        return <><div className="player-profile-heading"><PlayerAvatar athlete={a} large/><div><p className="eyebrow">{sport(a.sport).name} / {a.category}</p><h2>{a.name}</h2><p className="muted">{a.discipline} · {a.level} <span className="pill">{a.status}</span></p></div></div><div className="details">{[['Preferred name',a.preferredName],['School',a.school],['School year / class',a.schoolClass],['Home address',a.homeAddress],['City / area',a.city],[terms.participant==='player'?'Player phone':'Athlete phone',a.phone],['Date of birth', a.dob], ['Nationality', a.nationality], ['Division', a.gender], [terms.football?'Preferred foot':'Classification',terms.football?a.preferredFoot||'Not set':a.classification], ['Squad number', a.number], ['Joined', a.joined], [terms.participant==='player'?'Player email':'Athlete email', a.email], ['Teams', data.teams.filter(t => t.members.includes(a.id)).map(t => t.name).join(', ')]].map(([k, v]) => <div key={k}><small>{k}</small><b>{v || 'Not set'}</b></div>)}</div><PlayerContactDetails athlete={a}/><h3>Coach notes</h3><p className="prewrap">{a.notes || 'No coach notes.'}</p><div className="sectiontitle"><h3>Videos</h3><button onClick={() => setDialog({ type: 'video', id: a.id })}><Plus size={14}/>Add video</button></div>{a.videos.length ? a.videos.map(v => <div key={v.id} className="videorow"><a href={v.url} target="_blank" rel="noopener noreferrer">{v.title}<small>{v.type}</small></a><button disabled={busy} aria-label={`Remove ${v.title}`} onClick={() => {
+                    if (confirm('Remove this video link?'))
+                        void mutate(w => { const x = w.athletes.find(x => x.id === a.id)!; x.videos = x.videos.filter(x => x.id !== v.id); }, 'Removed video link');
+                }}><Trash2 size={16}/></button></div>) : <p className="muted">No videos.</p>}<div className="actions"><button onClick={()=>{setDialog(null);navigate('registrations');setRegistrationMemberId(a.id)}}>Registration details</button><button className="danger" disabled={busy} onClick={() => {
+                if (confirm(`Delete ${a.name}, team memberships, and attendance records?`))
+                    void commit(w => removeAthlete(w, a.id), 'Deleted '+terms.participant);
+            }}>Delete {terms.participant}</button><button className="primary" onClick={() => setDialog({ type: 'athlete', id: a.id })}>Edit profile</button></div></>;
     }
-    return <><aside><button className="brand" aria-label="Athlevo home" onClick={() => navigate('overview')}><span className="brandmark">A</span>athl<span>evo</span></button><div className="workspace"><span className="workspace-icon">AC</span><div><b>{data.academy}</b><small>Multi-sport management</small></div></div><p className="navlabel">MANAGE YOUR ACADEMY</p><nav>{navigation.map(([v, label, Icon]) => <button key={v} aria-label={label} title={label} className={view === v ? 'selected' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => navigate(v)}><Icon size={19}/><span>{label}</span></button>)}</nav><div className="sidebottom"><span className="localbadge"><Database size={12}/>Database connected</span><p>Your academy, organized.<br />Every sport. Every athlete.</p><button onClick={() => navigate('settings')}><Settings size={15}/>Workspace settings</button></div></aside><main><header><div><span className="muted">Workspace</span><span className="separator">/</span><span>{titles[view][0]}</span></div><div className="header-right"><span className="localbadge"><ShieldCheck size={13}/>Private workspace</span><span className="avatar">AC</span></div></header><section className="content">{(conflict || error) && <div className="info error"><AlertCircle size={19}/><span>{conflict ? 'Another session saved newer records. Reload before making more changes.' : error}</span><button onClick={() => { setDialog(null); void reload(); }} disabled={loading}>Reload latest</button></div>}<div className="heading"><div><p className="eyebrow">THE HOME OF YOUR NEXT GENERATION</p><h1>{titles[view][0]}</h1><p className="muted">{titles[view][1]}</p></div><button className="primary" disabled={busy || conflict} onClick={actions[view][1]}>{view === 'settings' ? <Download size={17}/> : <Plus size={17}/>} {actions[view][0]}</button></div><div className="stats">{[['Total athletes', data.athletes.length, 'Across your academy', Users], ['Active sports', ranked.length, `${data.sports.length} templates available`, Trophy], ['Teams & squads', data.teams.length, 'Organized for development', Layers3], ['Video collection', videos.length, 'Every moment of progress', VideoIcon]].map(([label, count, sub, Icon]) => { const I = Icon as typeof Activity; return <div className="stat" key={String(label)}><div><label>{String(label)}</label><I className="stat-icon" size={20}/></div><strong>{String(count)}</strong><small>{String(sub)}</small></div>; })}</div>{content}<footer><span><Database size={12}/> Database saved · Revision {snapshot.revision} · Next.js / React / TypeScript</span><button onClick={backup}>Export backup</button></footer></section></main>{dialog && <Modal key={dialog.type + dialog.id} onClose={() => { if (!busy)
-        setDialog(null); }}>{notice && <div className="info error" role="alert"><span>{notice}</span>{conflict && <button onClick={() => { setDialog(null); void reload(); }}>Reload latest</button>}</div>}{modalContent()}</Modal>}<input ref={importRef} type="file" accept="application/json,.json" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (!file)
+    return <><PortalShell searchWorkspace={fullData} onOpenSearchProfile={openRegisteredProfile} view={view} user={auth.user} academy={data.academy} sportName={selectedSport.name} sportId={activeSportId} onSwitchSport={()=>{if(busy)return;setChoosingSport(true);setDialog(null);setSportError('');setNotice('')}} athleteCount={data.athletes.length} onNavigate={navigate} onLogout={() => void logout()} signOutHref={auth.mode==='hosted'?'/signout-with-chatgpt?return_to=%2F':undefined} onRefresh={() => void reload()} refreshing={loading}><div className="page-heading"><div><div className="page-section-label">{view === 'settings' ? 'Settings' : selectedSport.name}</div><h1>{pageTitles[view][0]}</h1>{pageTitles[view][1] && <p>{pageTitles[view][1]}</p>}</div><div className="page-heading-actions">{view === 'overview' && <span className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</span>}{view === 'athletes' && <button className="secondary" onClick={exportCSV}><Download size={15}/>Export CSV</button>}{labels[view] && canEdit && (view !== 'sports' || admin) && <button className="primary" disabled={busy || conflict} onClick={create}><Plus size={16}/>{labels[view]}</button>}</div></div>{conflict && <div className="portal-alert" role="alert"><AlertCircle size={18}/><span>These records changed in another session. Reload before saving.</span><button className="secondary" onClick={() => { setDialog(null); void reload(); }}>Reload</button></div>}{error && <div className="portal-alert" role="alert">{participantText(error,activeSportId)}</div>}{admin&&view==='overview'&&!fullData.onboarding?.completedAt&&<section className="setup-resume portal-panel"><div><strong>Finish setting up your academy</strong><p>Import your players, invite staff and plan your first session.</p></div><button className="secondary" onClick={()=>setShowSetup(true)}>Resume setup</button></section>}{content}<div className="record-sync"><ShieldCheck size={13}/><span>Last saved {new Date(snapshot.updatedAt).toLocaleString()}</span></div></PortalShell>{dialog && <Modal key={dialog.type + dialog.id} onClose={() => { if (!busy)
+        setDialog(null); }}>{notice && <div className="form-error" role="alert">{participantText(notice,activeSportId)}</div>}{conflict && <button className="secondary" onClick={() => { setDialog(null); void reload(); }}>Reload latest records</button>}<fieldset disabled={busy || !canEdit}>{modalContent()}</fieldset></Modal>}<input ref={importRef} type="file" accept="application/json,.json" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (!file)
         return; try {
         if (file.size > 2 * 1024 * 1024)
-            throw Error('Backup must be smaller than 2 MB.');
+            throw Error('Choose a backup smaller than 2 MB.');
         await restore(JSON.parse(await file.text()));
     }
     catch (err) {
-        setNotice(err instanceof Error ? err.message : 'Unable to import backup');
+        setNotice(err instanceof SyntaxError ? 'This file is not a valid backup. Choose a JSON backup exported from Athlevo.' : err instanceof Error ? err.message : 'Could not import this backup. Check the file and try again.');
     }
     finally {
         if (importRef.current)
             importRef.current.value = '';
-    } }}/>{notice && <div id="toast" className="show" role="status">{notice}</div>}</>;
+    } }}/>{notice && !dialog && <div className="portal-toast" role="status"><ShieldCheck size={16} />{participantText(notice,activeSportId)}</div>}</>;
 }
-function Empty({ title, text, label, onClick }: {
-    title: string;
-    text: string;
-    label: string;
-    onClick: () => void;
-}) { return <div className="empty"><Users size={36}/><h3>{title}</h3><p className="muted">{text}</p><button className="primary" onClick={onClick}><Plus size={16}/>{label}</button></div>; }

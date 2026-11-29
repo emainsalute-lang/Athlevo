@@ -1,0 +1,12 @@
+import {request} from './api';
+import type {DeliverySettings,MessageInput,MessageSummary,FamilyMessage} from './operations';
+export type CommunicationConfig={settings:DeliverySettings;revision:number;providers:{email:boolean;sms:boolean}};
+export const loadCommunicationSettings=()=>request<CommunicationConfig>('/communications/settings');
+export const saveCommunicationSettings=(settings:DeliverySettings,revision:number)=>request<{ok:boolean}>('/communications/settings',{method:'POST',body:JSON.stringify({settings,revision})});
+export const loadMessages=(sport:string)=>request<{messages:MessageSummary[]}>('/communications/messages?sport='+encodeURIComponent(sport));
+export const sendMessage=(input:MessageInput)=>request<{id:string;recipientCount:number}>('/communications/messages',{method:'POST',body:JSON.stringify(input)});
+export const cancelMessage=(id:string)=>request<{ok:boolean}>('/communications/messages/cancel',{method:'POST',body:JSON.stringify({id})});
+export const retryDelivery=(id:string)=>request<{ok:boolean}>('/communications/deliveries/retry',{method:'POST',body:JSON.stringify({id})});
+export const processReminders=()=>request<{queued:number;processed:number}>('/communications/process',{method:'POST',body:'{}'});
+export const loadInbox=()=>request<{messages:FamilyMessage[]}>('/communications/inbox');
+export const markMessageRead=(id:string)=>request<{ok:boolean}>('/communications/inbox/read',{method:'POST',body:JSON.stringify({id})});

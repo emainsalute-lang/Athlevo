@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync,mkdtempSync,unlinkSync,rmdirSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {createHash} from 'node:crypto';
+const exec=promisify(execFile);
+test('local operator recovery creates a hashed single-use admin link without changing the password',async()=>{const directory=mkdtempSync(join(tmpdir(),'athlevo-recovery-')),path=join(directory,'academy.sqlite');let db=new DatabaseSync(path);try{for(const name of ['0001_workspace','0002_portal_auth','0003_sport_workspace','0004_registration_family','0005_session_comments','0006_account_access','0007_operations'])db.exec(readFileSync('migrations/'+name+'.sql','utf8'));db.prepare('INSERT INTO portal_users (id,name,email,role,password_hash,created_at) VALUES (?,?,?,?,?,?)').run('admin','Test Admin','admin@example.test','admin','unchanged-password','2026-01-01');db.close();const result=await exec(process.execPath,['--import','tsx','scripts/recover-admin.ts','admin@example.test'],{env:{...process.env,ATHLEVO_DB_PATH:path,PUBLIC_APP_URL:'http://localhost:3000'}});const link=result.stdout.trim().split('\n').at(-1)!;assert.ok(link.startsWith('http://localhost:3000/account-access/#token='));const token=new URLSearchParams(new URL(link).hash.slice(1)).get('token')!;assert.match(token,/^[a-f0-9]{64}$/);db=new DatabaseSync(path);const row=db.prepare('SELECT token_hash,purpose,consumed_at FROM portal_access_tokens').get();assert.equal(row?.token_hash,createHash('sha256').update(token).digest('hex'));assert.equal(row?.purpose,'reset');assert.equal(row?.consumed_at,null);assert.equal(db.prepare('SELECT password_hash FROM portal_users WHERE id=?').get('admin')?.password_hash,'unchanged-password')}finally{try{db.close()}catch{}unlinkSync(path);rmdirSync(directory)}});

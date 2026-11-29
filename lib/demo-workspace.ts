@@ -1,0 +1,11 @@
+import {emptyWorkspace,initialAthlete,type Workspace} from './domain';
+export function createDemoWorkspace():Workspace {
+ const w=emptyWorkspace();w.academy='Athlevo Demo Academy';w.sports=w.sports.filter(s=>['football','basketball'].includes(s.id)).sort((a,b)=>a.id==='football'?-1:1);
+ const day=(offset:number)=>{const date=new Date();date.setDate(date.getDate()+offset);return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')};
+ const names=['Adam Demo','Sara Demo','Omar Demo','Lina Demo','Yusuf Demo','Maya Demo','Nour Demo','Rami Demo'];
+ w.athletes=names.map((name,index)=>{const sport=w.sports[index<6?0:1];return {...initialAthlete(sport),id:'demo-player-'+index,name,dob:'2012-06-15',nationality:'Demo',number:String(index+1),school:'Demo School',notes:'Fictional player for product exploration.',goals:[{id:'demo-goal-'+index,title:'Improve first touch',theme:'Technique',description:'Keep the ball close under pressure.',dueDate:day(30),progress:25+index*5,status:'Active' as const,createdAt:new Date().toISOString()}],assessments:[{id:'demo-review-'+index,date:day(-7),coach:'Demo Coach',notes:'Good progress in recent sessions.',ratings:[{name:'Technique',score:3},{name:'Teamwork',score:4}]}]}});
+ w.teams=w.sports.map((sport,index)=>({id:'demo-team-'+index,name:index?'Basketball Development':'Football Development',sport:sport.id,category:sport.categories[0],coach:'Demo Coach',members:w.athletes.filter(a=>a.sport===sport.id).map(a=>a.id)}));
+ w.sessions=w.teams.flatMap((team,index)=>[-7,-1,0,2].map((offset,n)=>({id:'demo-session-'+index+'-'+n,team:team.id,title:n===2?'Ball skills and teamwork':'Development training',date:day(offset),time:index?'18:00':'16:30',location:index?'Demo indoor court':'Demo training pitch',notes:'Warm-up, skill practice, then a small-sided game.',attendance:offset<0?Object.fromEntries(team.members.map((id,i)=>[id,i===1?'Excused' as const:'Present' as const])):{}})));
+ w.feePlans=[{id:'demo-plan',name:'Monthly training',billing:'Monthly',amount:100,currency:'DEMO'}];w.invoices=w.athletes.map((athlete,index)=>({id:'demo-invoice-'+index,athlete:athlete.id,plan:'demo-plan',number:'DEMO-'+(index+1),issueDate:day(-14),dueDate:day(-2),amount:100,currency:'DEMO',paid:index%3?100:0,status:index%3?'Paid':'Overdue'}));
+ return w;
+}

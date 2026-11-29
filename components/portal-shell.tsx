@@ -1,0 +1,29 @@
+﻿'use client';
+import { useState, type ReactNode } from 'react';
+import { LayoutDashboard, Users, Layers3, Trophy, CalendarDays, Film, Settings, LogOut, Menu, X, ChevronsUpDown, RefreshCw, ArrowUpRight, PanelLeftClose, Search, ClipboardList, GraduationCap, FileBarChart, ContactRound, Shield, CreditCard, MessageCircle, Building2, Bus, SlidersHorizontal } from 'lucide-react';
+import AcademySearch from './academy-search';
+import type {Workspace} from '@/lib/domain';
+import type { View } from '@/lib/domain';
+import type { PortalUser } from '@/lib/auth-types';
+import { Wordmark } from './login';
+import { sportTerms } from '@/lib/sport-workspace';
+const nav = [['overview','Overview',LayoutDashboard],['athletes','Athletes',Users],['registrations','Registrations',ClipboardList],['teams','Teams',Layers3],['coaches','Coaches',ContactRound],['sessions','Training',CalendarDays],['matches','Matches',Shield],['communication','Communication',MessageCircle],['facilities','Facilities',Building2],['transport','Transport',Bus],['administration','Administration',SlidersHorizontal],['development','Development',GraduationCap],['reports','Reports',FileBarChart],['videos','Videos',Film],['sports','Categories',Trophy]] as const;
+export default function PortalShell({children,view,user,academy,athleteCount,onNavigate,onLogout,onRefresh,refreshing,signOutHref,sportName,sportId,onSwitchSport,searchWorkspace,onOpenSearchProfile,availableViews}:{availableViews?:View[];searchWorkspace:Workspace;onOpenSearchProfile:(id:string)=>Promise<void>;children:ReactNode;view:View;user:PortalUser;academy:string;athleteCount:number;onNavigate:(v:View)=>void;onLogout:()=>void;onRefresh:()=>void;refreshing:boolean;signOutHref?:string;sportName:string;sportId:string;onSwitchSport:()=>void}) {
+ const [mobile,setMobile]=useState(false),[search,setSearch]=useState(''); const terms=sportTerms(sportId);
+ const items=nav.filter(([id])=>!availableViews||availableViews.includes(id)).map(([id,label,Icon])=>({id,label:id==='athletes'?terms.participants:id==='teams'?terms.groups:label,Icon}));
+ const groups=[{label:'Workspace',ids:['overview']},{label:'People',ids:['athletes','registrations','teams','coaches']},{label:'Coaching',ids:['sessions','matches','development','videos','sports']},{label:'Operations',ids:['communication','facilities','transport']},{label:'Administration',ids:['reports','administration']}];
+ const navigate=(v:View)=>{onNavigate(v);setMobile(false);setSearch('')};
+ const initials=user.name.split(' ').map(w=>w[0]).slice(0,2).join('');
+ return <div className="portal-shell">{mobile&&<button className="sidebar-backdrop" aria-label="Close navigation" onClick={()=>setMobile(false)}/>}
+ <aside className={'portal-sidebar '+(mobile?'is-open':'')}>
+ <div className="brand-row"><button className="sidebar-brand" onClick={()=>navigate('overview')} aria-label="Athlevo home"><Wordmark compact/></button><PanelLeftClose size={15} aria-hidden="true"/></div>
+ <div className="academy-switch"><span className="academy-avatar">{academy.split(' ').map(w=>w[0]).slice(0,2).join('')}</span><span><b>{academy}</b><small>Academy</small></span></div>
+ <button className="sport-workspace-switch" onClick={()=>{onSwitchSport();setMobile(false)}} aria-label="Change sport"><span className="workspace-dot"/><span><small>Sport</small><b>{sportName}</b></span><ChevronsUpDown size={14}/></button>
+ {groups.filter(group=>items.some(item=>group.ids.includes(item.id))).map(group=><div key={group.label} className="navigation-group"><div className="nav-section-label">{group.label}</div><nav aria-label={group.label}>{items.filter(item=>group.ids.includes(item.id)).map(({id,label,Icon})=><button key={id} aria-current={view===id?'page':undefined} className={view===id?'selected':''} onClick={()=>navigate(id)}><Icon size={16} strokeWidth={1.65}/><span>{label}</span>{id==='athletes'&&<em>{athleteCount}</em>}</button>)}</nav></div>)}
+ {(!availableViews||availableViews.includes('settings'))&&<><div className="nav-section-label administration">Account</div><nav aria-label="Account navigation"><button className={view==='settings'?'selected':''} onClick={()=>navigate('settings')}><Settings size={16}/><span>Settings</span></button></nav></>}
+ 
+ <div className="sidebar-footer"><button className="user-account" onClick={()=>navigate('settings')}><span className="user-avatar">{initials}</span><span><b>{user.name}</b><small>{user.role==='admin'?'Administrator':user.role==='coach'?'Coach':'Viewer'}</small></span><ChevronsUpDown size={13}/></button>{signOutHref?<a className="signout-button" href={signOutHref} target="_top"><LogOut size={14}/>Sign out</a>:<button className="signout-button" onClick={onLogout}><LogOut size={14}/>Sign out</button>}</div>
+ </aside><div className="portal-body"><header className="portal-topbar"><div className="topbar-left"><button className="mobile-menu icon-button" aria-label={mobile?'Close navigation':'Open navigation'} onClick={()=>setMobile(!mobile)}>{mobile?<X size={20}/>:<Menu size={20}/>}</button><span className="topbar-section">Workspace</span><span className="breadcrumb-slash">/</span><b>{view==='settings'?'Settings':items.find(n=>n.id===view)?.label}</b></div>
+ <div className="topbar-right"><AcademySearch workspace={searchWorkspace} pages={items} onOpen={onOpenSearchProfile} onNavigate={navigate} onRefresh={onRefresh} refreshing={refreshing}/><button className="icon-button" title="Refresh records" aria-label="Refresh records" onClick={onRefresh} disabled={refreshing}><RefreshCw size={15} className={refreshing?'spin':''}/></button><button className="topbar-user" onClick={()=>navigate('settings')} aria-label="Account settings">{initials}</button></div></header>
+ <main className="portal-content">{children}</main><footer className="portal-footer"><span>Athlevo <span className="footer-separator">/</span> Academy management</span><span>{academy}</span></footer></div></div>;
+}

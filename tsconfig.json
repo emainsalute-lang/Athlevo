@@ -43,6 +43,10 @@
     "node_modules",
     "dist",
     "legacy",
-    "server/hosted.ts"
+    "server/hosted.ts",
+    ".next-portal-qa",
+    ".next-sport-qa",
+    ".next-phase2-qa",
+    ".next-phase3-qa"
   ]
 }

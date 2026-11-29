@@ -1,0 +1,21 @@
+
+/* Daily workflows share touch targets and visible state across staff and families. */
+.daily-workspace{margin-bottom:24px;padding:24px}
+.daily-workspace .panel-title{padding:0 0 18px;gap:16px;flex-wrap:wrap}
+.daily-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.daily-actions>button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;padding:18px;border:1px solid var(--border,#e4e7ec);border-radius:12px;background:var(--surface,#fff);color:inherit}
+.daily-actions>button:hover{border-color:var(--accent,#365e4c);background:#f5f8f6}
+.daily-actions strong{font-size:28px;font-variant-numeric:tabular-nums}.daily-actions span{font-size:13px}
+.daily-session{display:flex;align-items:center;gap:16px;padding:16px 0;border-top:1px solid var(--border,#e4e7ec)}
+.daily-session-list{margin-top:20px}.daily-session>div{flex:1;min-width:0}.daily-session strong,.daily-session small{display:block}.daily-session small{margin-top:5px;color:var(--muted,#667085)}
+.daily-session time{font-variant-numeric:tabular-nums;font-weight:600}
+.navigation-group .nav-section-label{margin-top:18px}.portal-sidebar{overflow-y:auto}.sidebar-footer{margin-top:auto}
+.attendance-tools{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.attendance-tools label{flex:1;min-width:160px}.attendance-tools input{width:100%}
+.attendance-quick{gap:16px}.attendance-options{display:flex;gap:6px}.attendance-options button{min-height:44px;min-width:64px;padding:8px 12px;border:1px solid #d0d5dd;border-radius:8px;background:#fff;color:#344054}
+.attendance-options button[aria-pressed=true]{background:var(--accent,#365e4c);border-color:var(--accent,#365e4c);color:#fff}
+.attendance-save{position:sticky;bottom:0;background:#fff;padding:10px 0;border-top:1px solid #e4e7ec;z-index:2}.attendance-save .actions{margin:0}.attendance-save button{min-height:44px}
+.family-priorities{margin-bottom:20px}.family-tabs{overflow-x:auto;flex-wrap:nowrap}.family-tabs button{white-space:nowrap;min-height:44px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #719c86;outline-offset:3px}
+@media(max-width:640px){.daily-workspace{padding:16px}.daily-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.daily-actions>button{padding:14px}.daily-session{flex-wrap:wrap;gap:10px}.daily-session>button{min-height:44px}.attendance-quick{align-items:flex-start;flex-direction:column}.attendance-options{width:100%}.attendance-options button{flex:1;min-width:0}.attendance-tools>button{width:100%;min-height:44px}.attendance-save .primary{width:100%}.family-priorities .daily-session>button{width:100%}}
+
+.navigation-group,.brand-row,.academy-switch,.sport-workspace-switch,.sidebar-footer{flex-shrink:0}

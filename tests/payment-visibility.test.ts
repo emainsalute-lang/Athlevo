@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import PortalShell from '../components/portal-shell';
+import DailyWorkspace from '../components/daily-workspace';
+import {AdministrationView} from '../components/management-views';
+import {createDemoWorkspace} from '../lib/demo-workspace';
+const noop=()=>{};
+test('payment navigation, overdue shortcuts and revenue metrics are hidden without deleting fee records',()=>{const data=createDemoWorkspace();const shell=renderToStaticMarkup(React.createElement(PortalShell,{children:null,searchWorkspace:data,onOpenSearchProfile:async()=>{},view:'overview',user:{id:'admin',name:'Admin',email:'admin@example.test',role:'admin'},academy:data.academy,athleteCount:data.athletes.length,onNavigate:noop,onLogout:noop,onRefresh:noop,refreshing:false,sportName:data.sports[0].name,sportId:data.sports[0].id,onSwitchSport:noop}));assert.ok(!shell.includes('Fees &amp; payments'));const daily=renderToStaticMarkup(React.createElement(DailyWorkspace,{data,coach:false,demo:true,onNavigate:noop,onSession:noop}));assert.ok(!daily.includes('Overdue invoices'));assert.ok(daily.includes('Sessions needing attendance'));const admin=renderToStaticMarkup(React.createElement(AdministrationView,{data,audit:[],canEdit:true,onSaveFilter:noop,onArchive:noop,onAddBranch:noop,onRestore:noop}));assert.ok(!admin.includes('Revenue / overdue'));assert.ok(data.invoices?.length)});

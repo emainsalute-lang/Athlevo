@@ -1,0 +1,108 @@
+﻿/* Registration and family screens share the portal's readable type scale. */
+.enrollment-page { min-height:100vh; background:var(--bg); }
+.enrollment-header { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:24px 4vw; background:var(--surface); border-bottom:1px solid var(--line); }
+.enrollment-header > div { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+a.primary, a.secondary { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--line-strong); border-radius:7px; padding:10px 15px; min-height:42px; font-size:15px; font-weight:600; text-decoration:none; }
+a.primary { background:#252922; color:white; border-color:#252922; }
+.public-registration { width:min(100%,940px); margin:0 auto; padding:40px 24px 60px; }
+.public-registration > h1 { margin:24px 0 10px; }
+.public-registration > p { margin-bottom:24px; }
+.registration-application { padding:32px; }
+.registration-application h2:not(:first-child), .member-registration-details h3, .enrollment-settings h2:not(:first-child) { margin-top:32px; }
+.registration-receipt { padding:36px; display:grid; gap:20px; }
+.registration-receipt > svg { color:var(--accent-ink); }
+.registration-receipt p { overflow-wrap:anywhere; }
+.registration-honeypot { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.consent-check { align-items:flex-start; margin-top:24px; gap:12px; line-height:1.6; }
+.consent-check input { margin-top:4px; }
+.enrollment-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+.enrollment-tabs { background:white; border:1px solid var(--line); border-radius:8px; }
+.enrollment-tabs button { flex-shrink:0; }
+.enrollment-tab-body { display:grid; gap:24px; padding-top:24px; }
+.enrollment-notice { padding:14px 18px; background:#eef4e3; border:1px solid #d7e3c1; color:#3f5425; border-radius:8px; margin-bottom:18px; font-size:15px; }
+.enrollment-search { max-width:420px; }
+.editor-box { padding:22px; border:1px solid var(--line); border-radius:8px; margin:20px 0; background:#fafbf7; }
+.editor-box .formgrid { margin-top:12px; }
+.enrollment-settings .check { margin:16px 0; }
+.enrollment-settings > fieldset > button { margin-top:18px; }
+.request-row { padding:18px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.request-row:last-child { border-bottom:0; }
+.request-row p { margin-top:6px; }
+.contact-editor { margin:16px 0; }
+.emergency-row { display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:12px; align-items:end; padding:16px 0; border-bottom:1px solid var(--line); }
+.emergency-row label { display:grid; gap:7px; min-width:0; }
+.contact-editor > button { margin-top:16px; }
+.registration-photo { width:90px; height:90px; object-fit:cover; border-radius:12px; border:1px solid var(--line); }
+.linked-registration-list { max-height:340px; overflow:auto; margin:16px 0; padding:0 12px; border:1px solid var(--line); border-radius:8px; }
+.import-review { white-space:normal; min-width:240px; }
+.duplicate-label { color:#805319!important; font-weight:600!important; }
+.family-content { max-width:1280px; margin:0 auto; padding:36px 28px 60px; }
+.family-members { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:28px; }
+.family-member { background:white; flex:1 1 250px; max-width:390px; text-align:left; justify-content:flex-start; padding:18px; gap:14px; }
+.family-member.selected { background:#f0f5e7; border-color:#9caf7b; }
+.family-member > img { width:44px; height:44px; object-fit:cover; border-radius:50%; }
+.family-member strong { display:block; font-size:16px; }
+.family-member small { margin-top:4px; }
+.family-tabs { overflow:auto; background:white; border:1px solid var(--line); border-radius:8px; }
+.family-tabs button { flex-shrink:0; }
+.family-tab-content { padding-top:26px; display:grid; gap:24px; }
+.family-columns { display:grid; grid-template-columns:1fr 1fr; gap:24px; align-items:start; }
+.family-stats { grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:0; }
+.family-stats .status-stat, .family-stats .date-stat { font-size:22px; margin-top:14px; }
+.family-tab-content h3 { margin:24px 0 12px; }
+.family-tab-content .settings-panel > p { margin:12px 0 20px; }
+.family-goal { display:grid; gap:8px; padding:20px 0; border-bottom:1px solid var(--line); }
+.family-goal progress { width:100%; accent-color:var(--accent); }
+.consent-card .prewrap { margin:20px 0; }
+.consent-signed { background:var(--accent-soft); border-radius:8px; padding:20px; margin-top:24px; }
+.consent-signed p { margin:8px 0 14px; }
+.member-registration-details > form { margin-top:22px; }
+@media(max-width:1100px) { .emergency-row { grid-template-columns:1fr 1fr; }.family-columns { grid-template-columns:1fr; } }
+@media(max-width:760px) {
+ .enrollment-header { padding:20px; flex-wrap:wrap; }.enrollment-header > div { gap:10px; }.public-registration { padding:28px 18px; }.registration-application,.registration-receipt { padding:24px 20px; }.family-content { padding:28px 18px; }.family-stats { grid-template-columns:1fr; }.family-stats .insight-metric { padding:20px; }.emergency-row { grid-template-columns:1fr; }.enrollment-toolbar { align-items:stretch; }.enrollment-toolbar > a { width:100%; }.staff-heading { flex-wrap:wrap; }.editor-box { padding:18px; }.member-registration-details .staff-heading { align-items:flex-start; }.registration-photo { width:65px; height:65px; }.family-member { max-width:none; }.family-tabs,.enrollment-tabs { padding:0 16px; gap:20px; }.public-registration h1 { overflow-wrap:anywhere; }
+}
+
+.session-duration-control { min-width: 0; }
+.session-duration-control legend { font-size: var(--text-secondary); font-weight: 600; color: var(--ink); margin-bottom: 7px; }
+.duration-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.session-duration-control small { margin-top: 7px; }
+
+.session-attribution { display: flex; flex-wrap: wrap; gap: 14px 28px; padding: 18px 0; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.session-attribution p { font-size: var(--text-secondary); }
+.session-attribution small { margin-top: 5px; }
+.session-comments-panel { margin-top: 28px; padding-top: 8px; border-top: 1px solid var(--line); }
+.session-comment { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.session-comment > strong { font-size: var(--text-body); }
+.session-comment p { margin: 8px 0; overflow-wrap: anywhere; }
+.session-comment small { font-size: var(--text-secondary); color: var(--ink-muted); }
+.session-comments-panel .actions { margin-top: 18px; }
+
+/* Player photos and contact details */
+.player-avatar { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 50%; overflow: hidden; }
+.player-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.player-avatar.player-avatar-large { width: 96px; height: 96px; font-size: 28px; font-weight: 600; }
+.player-photo-picker { display: flex; gap: 24px; align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
+.player-photo-picker > div { flex: 1; min-width: 0; }
+.player-photo-picker label { margin-top: 0; }
+.player-photo-picker label > span { display: flex; align-items: center; gap: 8px; }
+.player-photo-picker input[type=file] { max-width: 100%; }
+.player-registration-form h3 { margin: 28px 0 12px; font-size: var(--text-section); }
+.player-registration-form h4 { margin: 0; font-size: var(--text-body); font-weight: 600; }
+.player-contact-editor { padding: 18px; margin: 16px 0; background: #fafbf7; border: 1px solid var(--line); border-radius: 8px; }
+.player-contact-editor .sectiontitle { margin-top: 0; flex-wrap: wrap; }
+.player-contact-editor .formgrid { margin-top: 18px; }
+.player-registration-form .portal-alert { margin-top: 24px; }
+.player-profile-heading { display: flex; align-items: center; gap: 22px; padding: 6px 0 20px; border-bottom: 1px solid var(--line); }
+.player-profile-heading > div { min-width: 0; }
+.player-profile-heading h2 { overflow-wrap: anywhere; }
+.player-contact-details { display: grid; gap: 24px; margin: 24px 0; }
+.parent-contact-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.parent-contact-card { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 8px; background: #fafbf7; }
+.parent-contact-card > strong { font-size: 16px; }
+.parent-contact-card > small { margin: 4px 0 14px; }
+.parent-contact-card p { margin-top: 10px; font-size: 15px; }
+.parent-contact-card p > span { display: block; font-size: 14px; color: var(--ink-muted); }
+.parent-contact-card a { overflow-wrap: anywhere; color: var(--ink-soft); }
+.emergency-profile-contact { display: grid; gap: 5px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.emergency-profile-contact a { color: var(--ink-soft); }
+@media(max-width:760px) { .player-photo-picker { gap: 16px; align-items: flex-start; flex-direction: column; }.player-photo-picker > div { width: 100%; }.player-contact-editor { padding: 16px; }.parent-contact-cards { grid-template-columns: 1fr; }.player-profile-heading { gap: 16px; align-items: flex-start; }.player-avatar.player-avatar-large { width: 80px; height: 80px; font-size: 24px; }.player-profile-heading h2 { font-size: 22px; } }
