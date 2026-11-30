@@ -7,12 +7,14 @@
     "dev:next": "next dev --hostname 127.0.0.1",
     "dev:api": "node --env-file-if-exists=.env --watch --import tsx scripts/dev-api.ts",
     "build": "next build && node scripts/build-worker.mjs",
+    "build:vercel": "node scripts/build-vercel.mjs",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "db:migrate:worker": "wrangler d1 migrations apply DB --local --config wrangler.jsonc",
     "recover:admin": "node --env-file-if-exists=.env --import tsx scripts/recover-admin.ts"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "exceljs": "^4.4.0",
     "hono": "^4.10.0",
     "lucide-react": "^0.468.0",

@@ -2,6 +2,19 @@
 
 A multi-sport academy application built with Next.js 16, React 19, TypeScript, Zod, and a Hono API. Records persist in SQLite locally and Cloudflare D1 when hosted. The application supports a single academy, with staff management, online registration, and linked parent and player accounts.
 
+## Deploy on Vercel
+
+The Vercel deployment includes a same-origin API at `/api/*` and uses a persistent Turso/libSQL database. A static frontend export alone cannot serve login or save records.
+
+1. Create a Turso database and its database authentication token. In Vercel → Project → Settings → Environment Variables, add `TURSO_DATABASE_URL` (the `libsql://` database URL) and `TURSO_AUTH_TOKEN`. Keep both server-side; never prefix the token with `NEXT_PUBLIC_` or commit it.
+2. Set `PUBLIC_APP_URL` to your production origin, for example `https://aathlevo.vercel.app`. This is also used for account invitations and email links.
+3. Import this repository using the Next.js framework preset. The tracked `vercel.json` sets the build command to `npm run build:vercel` and output directory to `.next`. Remove any old dashboard override that publishes `out` as a static website, then redeploy.
+4. Open `/api/auth/session` to verify a JSON response. On a fresh database, open the portal and create the administrator account. Existing databases retain their accounts and records. Administrators assign staff teams under Settings → Staff access.
+
+The API applies the numbered SQL migrations transactionally on a database's first use. The database persists independently of Vercel function restarts. The application never stores production records in Vercel's temporary filesystem. Missing or unavailable database settings return a JSON setup error rather than an HTML 404. Optional email/SMS settings from `.env.example` also belong in Vercel's server environment. Timed communication jobs still require an external scheduler; the local timer and Sites Worker scheduler do not run inside Vercel functions.
+
+`npm run build` retains the static frontend plus Cloudflare/Sites Worker output for the existing Sites deployment. `npm run build:vercel` produces the Next.js server deployment instead.
+
 ## Run locally
 
 Use Node.js 22.13 or newer (Node.js 24 recommended), then:
