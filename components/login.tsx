@@ -152,7 +152,7 @@ export default function Login({
                       autoComplete={setup ? 'new-password' : 'current-password'}
                       placeholder={setup ? 'At least 12 characters' : 'Enter your password'}
                       required
-                      minLength={12}
+                      minLength={auth.provider==='firebase'?6:12}
                       maxLength={200}
                     />
                     <button
@@ -184,7 +184,7 @@ export default function Login({
                 )}
                 <div className="auth-session-note">
                   <ShieldCheck size={14} />
-                  <span>Sessions expire after 8 hours.</span>
+                  <span>{auth.provider==='firebase'?'Your sign-in is secured by Firebase.':'Sessions expire after 8 hours.'}</span>
                 </div>
                 <button className="primary auth-submit" disabled={busy}>
                   {busy && <LoaderCircle size={18} className="spin" />}

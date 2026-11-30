@@ -1,10 +1,11 @@
 'use client';
+import {usesFirebase} from '@/lib/firebase-mode';
 import {useEffect,useState} from 'react';
 import type {Workspace} from '@/lib/domain';
 import {ageOn} from '@/lib/enrollment';
 import {loadAccess,createInvitation,reissueInvitation,revokeAccessLink,createRecoveryLink,type AccessLink,type AccessStatus} from '@/lib/account-access';
 
-export default function AccountInvitations({workspace,audience='staff',minimumPlayerAge=13,onChanged}:{workspace:Workspace;audience?:'staff'|'family';minimumPlayerAge?:number;onChanged?:()=>Promise<void>}){
+function AccountInvitationsLegacy({workspace,audience='staff',minimumPlayerAge=13,onChanged}:{workspace:Workspace;audience?:'staff'|'family';minimumPlayerAge?:number;onChanged?:()=>Promise<void>}){
  const [status,setStatus]=useState<AccessStatus|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[link,setLink]=useState<AccessLink|null>(null),[role,setRole]=useState(audience==='staff'?'coach':'parent'),[ids,setIds]=useState<string[]>([]),[copied,setCopied]=useState(false);
  async function refresh(){try{setStatus(await loadAccess())}catch(e){setError(e instanceof Error?e.message:'Could not load invitations.')}}
  useEffect(()=>{void refresh()},[]);
@@ -21,4 +22,9 @@ export default function AccountInvitations({workspace,audience='staff',minimumPl
  {status?.mode==='local'&&<details className="recovery-admin"><summary>Help someone recover their account</summary><p>Verify the account holder before sharing a recovery link. It expires after 30 minutes.</p><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run(()=>createRecoveryLink(String(f.get('email'))))}}><fieldset disabled={busy}><label>Account email<input type="email" name="email" required/></label><button className="secondary">Create recovery link</button></fieldset></form></details>}
  <h3>Recent account links</h3>{!status?<p>Loading invitations...</p>:!tokens.length?<p>No invitations yet.</p>:<div className="access-token-list">{tokens.map(t=>{const active=!t.consumedAt&&t.expiresAt>new Date().toISOString();return <div className="access-token-row" key={t.id}><div><strong>{t.name}</strong><small>{t.email} / {t.purpose==='invite'?'Invitation':'Password recovery'}</small><small>{t.consumedAt?'Used or revoked':active?'Expires '+new Date(t.expiresAt).toLocaleString():'Expired'}</small></div><div className="actions">{active&&<button type="button" disabled={busy} onClick={()=>void run(()=>revokeAccessLink(t.id))}>Revoke</button>}{t.purpose==='invite'&&!t.activated&&<button type="button" disabled={busy} onClick={()=>void run(()=>reissueInvitation(t.userId))}>Reissue invitation</button>}</div></div>})}</div>}
  </section>;
+}
+
+export default function AccountInvitations(props:Parameters<typeof AccountInvitationsLegacy>[0]){
+ if(usesFirebase())return <section className="onboarding-card invitation-manager"><h2>Firebase accounts</h2><p>Create accounts using the account form below. Users can reset their passwords from the sign-in page. New staff see no team records until you assign their teams in Staff access.</p></section>;
+ return <AccountInvitationsLegacy {...props}/>;
 }

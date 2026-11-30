@@ -1,0 +1,197 @@
+'use client';
+
+import {deleteApp,initializeApp} from 'firebase/app';
+import {createUserWithEmailAndPassword,deleteUser,EmailAuthProvider,getAuth,reauthenticateWithCredential,updatePassword,updateProfile} from 'firebase/auth';
+import {collection,doc,getDoc,getDocs,runTransaction,setDoc,type DocumentReference,type Transaction} from 'firebase/firestore';
+import {z} from 'zod';
+import {firebaseConfig,firebaseResetPassword,firebaseSignIn,firebaseSignOut,getFirebaseServices} from './firebase';
+import {blankFirebaseWorkspace,combineTeamSnapshots,applyTeamProjection,firebaseFamilyMember,type FirebaseAccount} from './firebase-workspace';
+import {emptyWorkspace,workspaceSchema,athleteSchema,updateAthlete,type Snapshot,type Workspace} from './domain';
+import {teamWorkspace,mergeTeamWorkspace} from './team-access';
+import {stampSessionCreators} from './session-feedback';
+import {emptyEnrollment,profileFor,duplicates,ageOn,type EnrollmentState} from './enrollment';
+import type {AuthState} from './auth-types';
+
+class PortalFailure extends Error{constructor(message:string,public status=400){super(message)}}
+function fail(message:string,status=400):never{throw new PortalFailure(message,status)}
+const clean=(value:unknown)=>JSON.parse(JSON.stringify(value));
+const now=()=>new Date().toISOString();
+const ref=(path:string)=>doc(getFirebaseServices().db,path);
+const json=<T>(value:T,status=200)=>Response.json(value,{status});
+type Manifest={parts:number;revision:number;updatedAt:string};
+const rootPath='academy/main';
+
+async function readSnapshot(path:string,tx?:Transaction):Promise<Snapshot|undefined>{
+ if(!tx)return runTransaction(getFirebaseServices().db,current=>readSnapshot(path,current));
+ const target=ref(path),meta=tx?await tx.get(target):await getDoc(target);
+ if(!meta.exists())return;
+ const manifest=meta.data() as Manifest;
+ if(!Number.isInteger(manifest.parts)||manifest.parts<1||manifest.parts>16)fail('The saved academy records are invalid. Contact an administrator.');
+ const parts=await Promise.all(Array.from({length:manifest.parts},(_,i)=>tx?tx.get(doc(target,'parts',String(i))):getDoc(doc(target,'parts',String(i)))));
+ if(parts.some(p=>!p.exists()))fail('The academy records could not be loaded. Refresh and retry.',409);
+ return {data:workspaceSchema.parse(JSON.parse(parts.map(p=>p.data()!.payload as string).join(''))),revision:manifest.revision,updatedAt:manifest.updatedAt};
+}
+function writeSnapshot(tx:Transaction,path:string,snapshot:Snapshot){
+ const payload=JSON.stringify(snapshot.data),parts:string[]=[];
+ // Split by Unicode characters; each part stays safely below Firestore's 1 MiB limit.
+ let part='',bytes=0;
+ for(const character of payload){const point=character.codePointAt(0)!;const size=point<128?1:point<2048?2:point<65536?3:4;if(bytes+size>500000){parts.push(part);part='';bytes=0}part+=character;bytes+=size}
+ if(part)parts.push(part);
+ if(parts.length>16)fail('This academy backup exceeds the supported record size.');
+ const target=ref(path);tx.set(target,{parts:parts.length,revision:snapshot.revision,updatedAt:snapshot.updatedAt});
+ parts.forEach((payload,index)=>tx.set(doc(target,'parts',String(index)),{payload}));
+}
+
+async function account():Promise<FirebaseAccount>{
+ const {auth}=getFirebaseServices();await auth.authStateReady();const user=auth.currentUser;
+ if(!user)fail('Sign in to continue.',401);
+ const role=await getDoc(ref('accounts/'+user.uid));
+ const record=role.data();
+ const parsed=z.object({role:z.enum(['admin','coach','viewer','parent','player']),name:z.string().optional(),teamIds:z.array(z.string()).default([]),athleteIds:z.array(z.string()).default([])}).safeParse(record);
+ return {id:user.uid,name:parsed.success?parsed.data.name||user.displayName||user.email||'User':user.displayName||user.email||'User',email:user.email||'',role:parsed.success?parsed.data.role:'viewer',teamIds:parsed.success?parsed.data.teamIds:[],athleteIds:parsed.success?parsed.data.athleteIds:[]};
+}
+const administrator=(user:FirebaseAccount)=>{if(user.role!=='admin')fail('Administrator access required.',403)};
+const editor=(user:FirebaseAccount)=>{if(!['admin','coach'].includes(user.role))fail('Your account has read-only access.',403)};
+
+async function loadWorkspace(user:FirebaseAccount):Promise<Snapshot>{
+ if(user.role==='admin'){
+  const base=await readSnapshot(rootPath)||blankFirebaseWorkspace();
+  const snapshots=await Promise.all(base.data.teams.map(async team=>({id:team.id,snapshot:await readSnapshot('teamWorkspaces/'+team.id)})));
+  for(const {id,snapshot} of snapshots.filter(item=>!!item.snapshot).sort((a,b)=>a.snapshot!.updatedAt.localeCompare(b.snapshot!.updatedAt)))base.data=applyTeamProjection(base.data,snapshot!,id);
+  base.revision+=snapshots.reduce((sum,item)=>sum+(item.snapshot?.revision||0),0);
+  return base;
+ }
+ if(!['coach','viewer'].includes(user.role))fail('Staff access required.',403);
+ const catalog=await getDoc(ref('catalog/main'));
+ const snapshots=(await Promise.all(user.teamIds.map(id=>readSnapshot('teamWorkspaces/'+id)))).filter((s):s is Snapshot=>!!s);
+ return combineTeamSnapshots(snapshots,catalog.exists()?catalog.data() as {academy:string;sports:Workspace['sports']}:undefined);
+}
+
+async function saveWorkspace(user:FirebaseAccount,input:Snapshot['data'],revision:number,summary:string){
+ editor(user);const next=workspaceSchema.parse(input);const db=getFirebaseServices().db;
+ return runTransaction(db,async tx=>{
+  // Re-read permissions inside the transaction so revocation invalidates a pending save.
+  const permission=await tx.get(ref('accounts/'+user.id));
+  if(!permission.exists()||permission.data().role!==user.role)fail('Your access changed. Sign in again.',403);
+  if(user.role==='admin'){
+   const root=await readSnapshot(rootPath,tx)||blankFirebaseWorkspace();
+   const existing=await Promise.all(root.data.teams.map(async team=>({id:team.id,snapshot:await readSnapshot('teamWorkspaces/'+team.id,tx)})));
+   if(root.revision+existing.reduce((sum,item)=>sum+(item.snapshot?.revision||0),0)!==revision)fail('Records changed in another session. Reload before saving.',409);
+   const accounts=await getDocs(collection(db,'accounts'));
+   const profiles=await Promise.all(next.athletes.map(a=>tx.get(ref('profiles/'+a.id))));
+   let previous=root.data;for(const item of existing)if(item.snapshot)previous=applyTeamProjection(previous,item.snapshot,item.id);
+   const timestamp=now();stampSessionCreators(previous,next,user,timestamp);
+   const result={data:next,revision:revision+1,updatedAt:timestamp};
+   writeSnapshot(tx,rootPath,result);
+   tx.set(ref('catalog/main'),clean({academy:next.academy,sports:next.sports,language:next.language}));
+   for(const [index,athlete] of next.athletes.entries()){
+    tx.set(ref('playerAccess/'+athlete.id),{teamIds:next.teams.filter(team=>team.members.includes(athlete.id)).map(team=>team.id)});
+    tx.set(ref('familyPlayers/'+athlete.id),{payload:JSON.stringify(firebaseFamilyMember(next,athlete.id,profiles[index].data()?.profile)),active:true});
+   }
+   for(const old of root.data.athletes)if(!next.athletes.some(a=>a.id===old.id)){tx.delete(ref('familyPlayers/'+old.id));tx.delete(ref('playerAccess/'+old.id));}
+   for(const team of next.teams)writeSnapshot(tx,'teamWorkspaces/'+team.id,{data:teamWorkspace(next,[team.id]),revision:0,updatedAt:timestamp});
+   for(const member of accounts.docs){const value=member.data();if(['coach','viewer'].includes(value.role))tx.update(member.ref,{teamIds:(next.staffTeams?.[member.id]||[]).filter(id=>next.teams.some(t=>t.id===id))})}
+   tx.set(ref('audit/'+crypto.randomUUID()),{summary:user.name+': '+summary,createdAt:timestamp,revision:result.revision});
+   return result;
+  }
+  const ids=z.array(z.string()).parse(permission.data().teamIds||[]);
+  const snapshots=(await Promise.all(ids.map(id=>readSnapshot('teamWorkspaces/'+id,tx)))).filter((s):s is Snapshot=>!!s);
+  if(!snapshots.length)fail('An administrator must assign your team before you can save records.',403);
+  const current=combineTeamSnapshots(snapshots,{academy:next.academy,sports:next.sports,language:next.language});
+  if(current.revision!==revision)fail('Records changed in another session. Reload before saving.',409);
+  const merged=mergeTeamWorkspace({...current.data,staffTeams:{[user.id]:ids}},next,user.id);
+  const timestamp=now();stampSessionCreators(current.data,merged,user,timestamp);
+  // Increment a single team revision so the aggregate revision advances once.
+  for(const id of ids){const old=snapshots.find(s=>s.data.teams.some(t=>t.id===id));if(old)writeSnapshot(tx,'teamWorkspaces/'+id,{data:teamWorkspace(merged,[id]),revision:old.revision+(old===snapshots[0]?1:0),updatedAt:timestamp})}
+  return {...combineTeamSnapshots(ids.map(id=>({data:teamWorkspace(merged,[id]),revision:0,updatedAt:timestamp})),{academy:next.academy,sports:next.sports,language:next.language}),revision:revision+1};
+ });
+}
+
+async function createAccount(user:FirebaseAccount,input:Record<string,unknown>){
+ administrator(user);
+ const value=z.object({name:z.string().trim().min(2).max(100),email:z.email(),password:z.string().min(12).max(200),role:z.enum(['coach','viewer','parent','player']),athleteIds:z.array(z.string()).default([])}).parse(input);
+ if(['parent','player'].includes(value.role)){
+  const snapshot=await loadWorkspace(user);
+  if(!value.athleteIds.length||value.athleteIds.some(id=>!snapshot.data.athletes.some(a=>a.id===id)))fail('Choose valid linked registrations.');
+  if(value.role==='player'&&(value.athleteIds.length!==1||(ageOn(snapshot.data.athletes.find(a=>a.id===value.athleteIds[0])!.dob)??-1)<13))fail('Player accounts require one linked player aged 13 or older.');
+ }
+ const app=initializeApp(firebaseConfig,'create-user-'+crypto.randomUUID()),auth=getAuth(app);
+ try{
+  const created=await createUserWithEmailAndPassword(auth,value.email,value.password);
+  try{await updateProfile(created.user,{displayName:value.name});await setDoc(ref('accounts/'+created.user.uid),{name:value.name,email:value.email,role:value.role,teamIds:[],athleteIds:value.athleteIds})}catch(error){await deleteUser(created.user);throw error}
+  return {id:created.user.uid,name:value.name,email:value.email,role:value.role};
+ }finally{await deleteApp(app)}
+}
+
+export async function firebaseRequest(path:string,init?:RequestInit):Promise<Response>{
+ try{
+  const url=new URL(path,window.location.origin),route=url.pathname,method=init?.method||'GET';
+  const input=typeof init?.body==='string'?JSON.parse(init.body):{};
+  const {auth,db}=getFirebaseServices();await auth.authStateReady();
+  if(route==='/auth/session'){
+   const user=auth.currentUser?await account():null;
+   return json({user,mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState);
+  }
+  if(route==='/auth/login'){await firebaseSignIn(String(input.email),String(input.password));return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState)}
+  if(route==='/auth/logout'){await firebaseSignOut();return json({ok:true})}
+  if(route==='/auth/recovery/request'){try{await firebaseResetPassword(String(input.email))}catch(error){if(!['auth/user-not-found','auth/invalid-email'].includes((error as {code:string}).code))throw error}return json({message:'If this email has an account, Firebase will send password reset instructions.'})}
+  const user=await account();
+  if(route==='/auth/password'){if(!auth.currentUser?.email)fail('Sign in again.',401);await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,String(input.current)));await updatePassword(auth.currentUser,String(input.password));return json({ok:true})}
+  if(route==='/auth/setup')fail('Create your account in Firebase Authentication. An administrator must assign its access.',403);
+  if(route==='/preferences'){
+   const target=ref('preferences/'+user.id);
+   if(method==='GET')return json({sportId:(await getDoc(target)).data()?.sportId||null});
+   const sportId=z.string().min(1).parse(input.sportId);const w=await loadWorkspace(user);if(!w.data.sports.some(s=>s.id===sportId))fail('Choose a valid sport.');await setDoc(target,{sportId});return json({sportId});
+  }
+  if(route==='/workspace'){if(method==='GET')return json(await loadWorkspace(user));return json(await saveWorkspace(user,input.data,input.revision,input.summary))}
+  if(route==='/audit'){if(user.role!=='admin')return json({entries:[]});const rows=await getDocs(collection(db,'audit'));return json({entries:rows.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>Number((b as Record<string,unknown>).revision||0)-Number((a as Record<string,unknown>).revision||0)).slice(0,25)})}
+  if(route==='/staff'){administrator(user);if(method==='POST')return json({user:await createAccount(user,input)},201);const rows=await getDocs(collection(db,'accounts'));return json({users:rows.docs.map(d=>({id:d.id,...d.data()})).filter(d=>['admin','coach','viewer'].includes((d as FirebaseAccount).role))})}
+  if(route==='/enrollment/players'){
+   editor(user);const snapshot=await loadWorkspace(user);if(snapshot.revision!==input.revision)fail('Records changed. Reload before saving.',409);
+   const athlete=athleteSchema.parse(input.athlete);if(user.role!=='admin'&&!snapshot.data.athletes.some(a=>a.id===athlete.id))fail('This player is outside your assigned teams.',403);
+   const previous=snapshot.data.athletes.find(a=>a.id===athlete.id);
+   if(user.role!=='admin'&&previous&&(previous.sport!==athlete.sport||previous.category!==athlete.category))fail('An administrator must handle transfers between sports or age groups.',403);
+   if(duplicates(snapshot.data,athlete,athlete.id).length&&!input.allowDuplicate)fail('A matching registration already exists.');
+   if(input.photo||input.removePhoto)fail('Firebase photo storage is not connected yet. Save the profile without changing its photo.');
+   updateAthlete(snapshot.data,athlete);return json(await saveWorkspace(user,snapshot.data,snapshot.revision,'Updated player profile'));
+  }
+  if(route==='/enrollment/staff'){
+   const snapshot=await loadWorkspace(user),data=emptyEnrollment();
+   const rows=await Promise.all(snapshot.data.athletes.map(a=>getDoc(ref('profiles/'+a.id))));data.profiles=rows.filter(d=>d.exists()).map(d=>d.data()!.profile);
+   let accounts:Record<string,unknown>[]=[];
+   if(user.role==='admin'){const settings=await getDoc(ref('registration/main'));if(settings.exists())Object.assign(data,settings.data().state);accounts=(await getDocs(collection(db,'accounts'))).docs.filter(d=>['parent','player'].includes(d.data().role)).map(d=>({userId:d.id,...d.data()}));}
+   return json({data,revision:0,accounts,documents:[],transfers:[]});
+  }
+  if(route==='/enrollment/accounts')return json({id:(await createAccount(user,input)).id},201);
+  if(route==='/enrollment/accounts/links'){
+   administrator(user);const ids=z.array(z.string()).parse(input.athleteIds),w=await loadWorkspace(user);if(ids.some(id=>!w.data.athletes.some(a=>a.id===id)))fail('Choose valid registrations.');
+   const target=ref('accounts/'+String(input.userId)),entry=await getDoc(target);if(!entry.exists()||!['parent','player'].includes(entry.data().role))fail('Family account not found.');
+   if(entry.data().role==='player'&&(ids.length>1||ids.some(id=>(ageOn(w.data.athletes.find(a=>a.id===id)!.dob)??-1)<13)))fail('Choose one player aged 13 or older.');
+   await setDoc(target,{...entry.data(),athleteIds:ids});return json({ok:true});
+  }
+  if(route==='/enrollment/family'){
+   if(!['parent','player'].includes(user.role))fail('A family account is required.',403);
+   const rows=await Promise.all(user.athleteIds.map(id=>getDoc(ref('familyPlayers/'+id))));
+   return json({academy:'Athlevo',members:rows.filter(row=>row.exists()&&row.data().active).map(row=>({...JSON.parse(row.data()!.payload),canEditContacts:false})),sessionComments:[],availability:[],absences:[],receipts:[],consents:[],applications:[],renewalNoticeDays:30});
+  }
+  if(route==='/enrollment/playbook/acknowledgements')return json({acknowledgements:[]});
+  if(route==='/enrollment/profile'){
+   editor(user);const snapshot=await loadWorkspace(user);if(!snapshot.data.athletes.some(a=>a.id===input.athleteId))fail('This player is outside your assigned teams.',403);
+   const state=emptyEnrollment();const profile={...profileFor(state,input.athleteId),...input};
+   await runTransaction(db,async tx=>{tx.set(ref('profiles/'+input.athleteId),clean({teamIds:snapshot.data.teams.filter(t=>t.members.includes(input.athleteId)).map(t=>t.id),profile}));tx.set(ref('familyPlayers/'+input.athleteId),{payload:JSON.stringify(firebaseFamilyMember(snapshot.data,input.athleteId,profile)),active:true});});return json({ok:true});
+  }
+  if(route==='/enrollment/session-comments')return method==='GET'?json({comments:[]}):fail('Firebase session comments are not configured yet.');
+  if(route==='/access')return json({tokens:[],emailConfigured:false,recoveryEmailAvailable:true,mode:'local'});
+  if(route.startsWith('/access/'))fail('Use Create account directly for Firebase accounts. Users can reset passwords from the sign-in page.');
+  fail('This feature has not been connected to Firebase yet. Your saved records remain unchanged.',501);
+ }catch(error){
+  if(error instanceof PortalFailure)return json({error:error.message},error.status);
+  if(error instanceof z.ZodError)return json({error:error.issues[0]?.message||'Check the form details.'},400);
+  const code=(error as {code?:string}).code||'';
+  if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found'].includes(code))return json({error:'Email or password is incorrect.'},401);
+  if(code==='auth/operation-not-allowed')return json({error:'Enable Email/Password in Firebase Authentication.'},503);
+  if(code==='auth/too-many-requests')return json({error:'Too many sign-in attempts. Please try again later.'},429);
+  if(code==='permission-denied')return json({error:'Firebase access rules need to be published, or this account has not been assigned access.'},403);
+  return json({error:'Firebase could not complete this request. Check your connection and retry.'},503);
+ }
+}

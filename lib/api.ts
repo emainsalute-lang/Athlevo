@@ -1,3 +1,4 @@
+import {usesFirebase} from './firebase-mode';
 import { requestErrorText } from './ui-copy';
 import type { Snapshot, Workspace } from './domain';
 import type { AuthState, PortalUser } from './auth-types';
@@ -14,7 +15,8 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let res: Response | undefined;
     let networkError = false;
     let unreadableStatus = 0;
-    for(const origin of origins()){
+    if(usesFirebase()){const {firebaseRequest}=await import('./firebase-portal');res=await firebaseRequest(path,init);}
+    else for(const origin of origins()){
         try{
             const candidate=await fetch(origin+'/api'+path,{...init,credentials:'include',headers:{'Content-Type':'application/json',...init?.headers}});
             const contentType=candidate.headers.get('content-type')||'';

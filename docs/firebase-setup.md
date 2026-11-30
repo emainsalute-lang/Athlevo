@@ -1,0 +1,41 @@
+# Firebase deployment setup
+
+The Vercel app uses the Firebase JavaScript SDK with the public web configuration for `athlevo-15468`. Authentication uses email/password accounts. Firestore rules enforce account roles and assigned-team access independently of the application interface. The existing local/Sites SQL deployment is retained.
+
+## One-time console setup
+
+1. In Firebase Authentication, enable Email/Password. Under Settings → Authorized domains, add `aathlevo.vercel.app` and any custom domain you use.
+2. Create the default Firestore database in Production mode.
+3. Open Firestore → Rules. Replace the rules with the complete contents of [firestore.rules](../firestore.rules) and click Publish. Do not use public `allow read, write: if true` rules.
+4. In Authentication → Users → Add user, create your own account with a private password. Copy its User UID.
+5. In Firestore → Data → Start collection, enter `accounts`. Use that exact UID as the document ID. Add these fields:
+
+| Field | Type | Value |
+| --- | --- | --- |
+| `role` | string | `admin` |
+| `name` | string | Your full name |
+| `email` | string | Your account email |
+| `teamIds` | array | Empty |
+| `athleteIds` | array | Empty |
+
+Do this administrator bootstrap only for the academy owner. Regular Firebase accounts default to a viewer with no team records. Users cannot promote themselves or edit their own account permissions. The Firebase Console owner can manage the bootstrap document even when client access rules deny writes.
+
+## Deployment and login
+
+Push the repository and let Vercel deploy it using the tracked `vercel.json`. Firebase is selected automatically on `*.vercel.app`. For a custom domain, configure `NEXT_PUBLIC_AUTH_PROVIDER=firebase` and redeploy. Sign in normally with the account email and password. There is no need to give users API keys or Turso settings.
+
+The public web configuration can be overridden with the corresponding `NEXT_PUBLIC_FIREBASE_*` environment variables. Never place a Firebase service-account private key in frontend variables or this repository. Analytics is not initialized by the login integration.
+
+## Add staff and protect teams
+
+After signing in as the administrator, use Settings → Staff access → Create account directly. Then select the teams each staff account may access. Newly created staff have empty team assignments and cannot see other teams' records. Viewers cannot save workspace changes. Coaches can save only their assigned team projections; full academy records, account permissions, and audit data are administrator-only. Account permissions are re-read inside save transactions so revocation applies to pending writes.
+
+The first save initializes the academy catalog and workspace in Firestore. Workspace JSON is split into bounded documents to avoid Firestore's per-document size limit. Firestore transaction write limits still apply when publishing large rosters or many account assignments; large imports require a separate record-level import implementation.
+
+## Current integration scope
+
+Connected: Firebase sign-in/sign-out, password reset/change, administrator staff creation, team access assignments, core player/team/session/match/statistics records, player profile fields, registration profile details, and linked family schedule and published game-plan reads.
+
+Not yet ported: changing profile photos, public application review/imports, custom invitation links, family contact/availability/absence/consent submissions, session comments, and external delivery/automation. Those actions report an explicit unavailable message. Do not rely on those workflows in the Firebase deployment until they are implemented. Local and Sites deployments continue using their existing SQL implementations.
+
+No existing SQL data or accounts are copied automatically. Firebase Authentication accounts and Firebase workspace records are separate. Administrators can restore a workspace JSON backup after signing in; enrollment documents, family submissions, and delivery history require a separate migration.

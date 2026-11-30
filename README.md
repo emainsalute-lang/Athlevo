@@ -2,18 +2,13 @@
 
 A multi-sport academy application built with Next.js 16, React 19, TypeScript, Zod, and a Hono API. Records persist in SQLite locally and Cloudflare D1 when hosted. The application supports a single academy, with staff management, online registration, and linked parent and player accounts.
 
-## Deploy on Vercel
+## Deploy on Vercel with Firebase
 
-The Vercel deployment includes a same-origin API at `/api/*` and uses a persistent Turso/libSQL database. A static frontend export alone cannot serve login or save records.
+Vercel-hosted pages use Firebase Authentication and Firestore directly. The public configuration for project `athlevo-15468` is in `lib/firebase.ts`. This path does not require a Turso database. See [Firebase setup](docs/firebase-setup.md) for the required account bootstrap, access rules, and deployment steps.
 
-1. Create a Turso database and its database authentication token. In Vercel → Project → Settings → Environment Variables, add `TURSO_DATABASE_URL` (the `libsql://` database URL) and `TURSO_AUTH_TOKEN`. Keep both server-side; never prefix the token with `NEXT_PUBLIC_` or commit it.
-2. Set `PUBLIC_APP_URL` to your production origin, for example `https://aathlevo.vercel.app`. This is also used for account invitations and email links.
-3. Import this repository using the Next.js framework preset. The tracked `vercel.json` sets the build command to `npm run build:vercel` and output directory to `.next`. Remove any old dashboard override that publishes `out` as a static website, then redeploy.
-4. Open `/api/auth/session` to verify a JSON response. On a fresh database, open the portal and create the administrator account. Existing databases retain their accounts and records. Administrators assign staff teams under Settings → Staff access.
+The tracked `vercel.json` selects `npm run build:vercel` and the `.next` output. `npm run build` retains the existing static frontend and Sites/Cloudflare Worker build. Local development and Sites continue using their existing API. To opt a custom domain into Firebase, set `NEXT_PUBLIC_AUTH_PROVIDER=firebase`; set it to `api` to retain the SQL API instead.
 
-The API applies the numbered SQL migrations transactionally on a database's first use. The database persists independently of Vercel function restarts. The application never stores production records in Vercel's temporary filesystem. Missing or unavailable database settings return a JSON setup error rather than an HTML 404. Optional email/SMS settings from `.env.example` also belong in Vercel's server environment. Timed communication jobs still require an external scheduler; the local timer and Sites Worker scheduler do not run inside Vercel functions.
-
-`npm run build` retains the static frontend plus Cloudflare/Sites Worker output for the existing Sites deployment. `npm run build:vercel` produces the Next.js server deployment instead.
+Firebase currently connects sign-in, sign-out, password reset/change, staff account creation and team assignments, core workspace records, player profile fields, registration profile details, and linked family schedule/game-plan reads. Photo changes, custom invitation links, public enrollment/import workflows, family submissions, and external email/SMS automation still require their Firebase implementations; they return explicit errors rather than silently claiming success. Existing SQL deployments retain those features.
 
 ## Run locally
 

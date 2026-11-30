@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signedIn() { return request.auth != null; }
+  function account() { return get(/databases/$(database)/documents/accounts/$(request.auth.uid)).data; }
+  function admin() { return signedIn() && account().role == 'admin'; }
+  function teamReader(teamId) { return signedIn() && (admin() || (account().role in ['coach','viewer'] && teamId in account().teamIds)); }
+  function teamEditor(teamId) { return signedIn() && (admin() || (account().role == 'coach' && teamId in account().teamIds)); }
+  function playerReader(playerId) {
+   return signedIn() && (admin() ||
+    (account().role in ['coach','viewer'] && get(/databases/$(database)/documents/playerAccess/$(playerId)).data.teamIds.hasAny(account().teamIds)));
+  }
+  match /accounts/{uid} {
+   allow get: if signedIn() && (request.auth.uid == uid || admin());
+   allow list, create, update, delete: if admin();
+  }
+  match /catalog/main { allow read: if signedIn(); allow write: if admin(); }
+  match /academy/main { allow read, write: if admin(); }
+  match /academy/main/parts/{part} { allow read, write: if admin(); }
+  match /teamWorkspaces/{teamId} {
+   allow get: if teamReader(teamId);
+   allow list: if admin();
+   allow create, delete: if admin();
+   allow update: if teamEditor(teamId) && request.resource.data.keys().hasOnly(['parts','revision','updatedAt'])
+     && request.resource.data.parts is int && request.resource.data.parts >= 1 && request.resource.data.parts <= 16
+     && request.resource.data.revision is int && request.resource.data.revision >= 0
+     && request.resource.data.updatedAt is string;
+  }
+  match /teamWorkspaces/{teamId}/parts/{part} {
+   allow read: if teamReader(teamId);
+   allow create, update: if teamEditor(teamId) && part.matches('^([0-9]|1[0-5])$') && request.resource.data.keys().hasOnly(['payload'])
+     && request.resource.data.payload is string && request.resource.data.payload.size() <= 500000;
+   allow delete: if admin();
+  }
+  match /preferences/{uid} { allow read, write: if signedIn() && request.auth.uid == uid; }
+  match /playerAccess/{playerId} { allow read: if playerReader(playerId); allow write: if admin(); }
+  match /profiles/{playerId} {
+   allow read: if playerReader(playerId);
+   allow write: if admin() || (playerReader(playerId) && account().role == 'coach');
+  }
+  match /familyPlayers/{playerId} {
+   allow get: if admin() || (signedIn() && account().role in ['parent','player'] && playerId in account().athleteIds);
+   allow list: if admin();
+   allow write: if admin() || (playerReader(playerId) && account().role == 'coach');
+  }
+  match /audit/{entry} { allow read, write: if admin(); }
+  match /registration/main { allow read, write: if admin(); }
+  match /{document=**} { allow read, write: if false; }
+ }
+}

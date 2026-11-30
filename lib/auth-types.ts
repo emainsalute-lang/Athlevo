@@ -8,6 +8,7 @@ export type PortalUser = {
 export type AuthState = {
     user: PortalUser | null;
     mode: 'local' | 'hosted';
+    provider?:'firebase';
     setupRequired: boolean;
     denied?: boolean;
     recoveryEmailAvailable?: boolean;
