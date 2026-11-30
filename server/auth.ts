@@ -18,6 +18,8 @@ export type PortalEnv = {
     Bindings: PortalBindings;
     Variables: {
         user: PortalUser;
+        teamIds?:string[];
+        teamAthleteIds?:string[];
     };
 };
 const COOKIE = 'athlevo_local_session';

@@ -1,3 +1,5 @@
+import {enforceTeamAccess} from './team-access';
+import {assignedTeamIds,teamWorkspace,mergeTeamWorkspace} from '../lib/team-access';
 import {communications,scheduleChangeStatements} from './communications';
 import {deliveryWebhooks} from './delivery-webhooks';
 import {accountAccess,publicAccess} from './account-access';
@@ -37,6 +39,7 @@ api.route('/auth', publicAccess);
 api.route('/enrollment/public',publicEnrollment);
 api.use('*', async (c, next) => { const user = await currentUser(c); if (!user)
     return c.json({ error: 'Sign in to access this workspace.' }, 401); c.set('user', user); return next(); });
+api.use('*',enforceTeamAccess);
 api.route('/enrollment',enrollment);
 api.route('/communications',communications);
 api.use('*',async(c,next)=>{if(!['admin','coach','viewer'].includes(c.get('user').role))return c.json({error:'Staff access is required.'},403);return next()});
@@ -59,7 +62,7 @@ api.get('/workspace', async (c) => {
     const photos=await c.env.DB.prepare("SELECT id,athlete_id FROM portal_documents WHERE kind='photo' ORDER BY created_at DESC").all<{id:string;athlete_id:string}>();
     const enrollmentState=(await enrollmentRead(c.env.DB)).data;
     for(const athlete of data.athletes){if(athlete.photoId===undefined)athlete.photoId=photos.results.find(p=>p.athlete_id===athlete.id)?.id;const profile=enrollmentState.profiles.find(p=>p.athleteId===athlete.id);if(profile){athlete.homeAddress??=profile.address;athlete.emergencyContacts??=profile.emergencyContacts;}}
-    return c.json({ data, revision: row.revision, updatedAt: row.updated_at });
+    return c.json({ data:c.get('teamIds')!==undefined?teamWorkspace(data,c.get('teamIds')!):data, revision: row.revision, updatedAt: row.updated_at });
 });
 const requestSchema = z.object({ data: workspaceSchema, revision: z.number().int().nonnegative(), summary: z.string().trim().min(1).max(200), sportId:z.string().min(1).max(200).optional() });
 api.put('/workspace', async (c) => {
@@ -76,16 +79,14 @@ api.put('/workspace', async (c) => {
     }
     if (!input.success)
         return c.json({ error: input.error.issues[0]?.message || 'Invalid workspace.' }, 400);
-    if (c.get('user').role === 'coach') {
-        const previous = await read(c.env.DB);
-        if (!previous)
-            return c.json({ error: 'Workspace unavailable.' }, 503);
-        const old = JSON.parse(previous.payload);
-        if (JSON.stringify(old.onboarding)!==JSON.stringify(input.data.data.onboarding)||old.academy !== input.data.data.academy || JSON.stringify(old.sports) !== JSON.stringify(input.data.data.sports))
-            return c.json({ error: 'Only administrators can change academy settings and sports.' }, 403);
-    }
     if(input.data.sportId&&!input.data.data.sports.some(s=>s.id===input.data.sportId))return c.json({error:'Choose a valid sport.'},400);
-    const previousRow=await read(c.env.DB);const events=previousRow?transferChanges(JSON.parse(previousRow.payload),input.data.data,c.get('user').name):[];
+    const previousRow=await read(c.env.DB);
+    if(c.get('teamIds')!==undefined){
+        if(!previousRow)return c.json({error:'Workspace unavailable.'},503);
+        try{input.data.data=mergeTeamWorkspace(JSON.parse(previousRow.payload),input.data.data,c.get('user').id)}catch(error){return c.json({error:error instanceof Error?error.message:'Team access required.'},403)}
+        const valid=workspaceSchema.safeParse(input.data.data);if(!valid.success)return c.json({error:valid.error.issues[0]?.message||'Invalid team records.'},400);
+    }
+    const events=previousRow?transferChanges(JSON.parse(previousRow.payload),input.data.data,c.get('user').name):[];
     const { data, revision, summary, sportId } = input.data, now = new Date().toISOString(), operation = crypto.randomUUID();
     stampSessionCreators(previousRow?JSON.parse(previousRow.payload):undefined,data,c.get('user'),now);
     const alerts=previousRow?await scheduleChangeStatements(c.env.DB,JSON.parse(previousRow.payload),data,operation):[];
@@ -98,9 +99,9 @@ api.put('/workspace', async (c) => {
     ]);
     if (results[0].meta.changes !== 1)
         return c.json({ error: 'This workspace changed in another session. Reload the latest records before saving.', code: 'CONFLICT' }, 409);
-    return c.json({ data, revision: revision + 1, updatedAt: now });
+    return c.json({ data:c.get('teamIds')!==undefined?teamWorkspace(data,assignedTeamIds(data,c.get('user').id)):data, revision: revision + 1, updatedAt: now });
 });
-api.get('/audit',async c=>{const sportId=c.req.query('sport');const sql='SELECT id,summary,created_at AS createdAt,revision FROM academy_audit'+(sportId?' WHERE sport_id=?':'')+' ORDER BY revision DESC LIMIT 25';const statement=c.env.DB.prepare(sql);const result=await(sportId?statement.bind(sportId):statement).all();return c.json({entries:result.results})});
+api.get('/audit',async c=>{if(c.get('teamIds')!==undefined)return c.json({entries:[]});const sportId=c.req.query('sport');const sql='SELECT id,summary,created_at AS createdAt,revision FROM academy_audit'+(sportId?' WHERE sport_id=?':'')+' ORDER BY revision DESC LIMIT 25';const statement=c.env.DB.prepare(sql);const result=await(sportId?statement.bind(sportId):statement).all();return c.json({entries:result.results})});
 api.get('/preferences',async c=>{const row=await c.env.DB.prepare('SELECT sport_id FROM portal_sport_preferences WHERE user_id=?').bind(c.get('user').id).first<{sport_id:string}>();return c.json({sportId:row?.sport_id||null})});
 api.put('/preferences',async c=>{let parsed;try{parsed=z.object({sportId:z.string().min(1).max(200)}).safeParse(await c.req.json())}catch{return c.json({error:'Invalid request.'},400)}if(!parsed.success)return c.json({error:'Choose a sport.'},400);const workspace=await read(c.env.DB);const sports=workspace?JSON.parse(workspace.payload).sports:emptyWorkspace().sports;if(!sports.some((s:{id:string})=>s.id===parsed.data.sportId))return c.json({error:'This sport is not available.'},400);await c.env.DB.prepare('INSERT INTO portal_sport_preferences (user_id,sport_id,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET sport_id=excluded.sport_id,updated_at=excluded.updated_at').bind(c.get('user').id,parsed.data.sportId,new Date().toISOString()).run();return c.json({sportId:parsed.data.sportId})});
 api.onError((error, c) => { if(error instanceof HTTPException)return c.json({error:error.message},error.status); console.error('Academy API error:', error.message); return c.json({ error: 'The database is unavailable. Check database migrations and retry.' }, 503); });

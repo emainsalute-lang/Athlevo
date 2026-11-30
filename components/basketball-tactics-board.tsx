@@ -6,14 +6,10 @@ import type { Athlete, MatchSystem } from '@/lib/domain';
 import { uid } from '@/lib/domain';
 import { reconcileTacticsSteps } from '@/lib/tactics-playbook';
 import { AnimatedPlaybook } from './animated-playbook';
+import {sportTactics} from '@/lib/sport-tactics';
+import {TacticsSurface} from './tactics-surface';
 
 type Tool = 'move' | MatchSystem['arrows'][number]['kind'];
-const formations: Record<string, Array<{x:number;y:number}>> = {
-  '2-1-2': [{x:50,y:18},{x:25,y:42},{x:75,y:42},{x:35,y:70},{x:65,y:70}],
-  '1-3-1': [{x:50,y:16},{x:20,y:43},{x:50,y:42},{x:80,y:43},{x:50,y:74}],
-  '3-out 2-in': [{x:18,y:27},{x:50,y:16},{x:82,y:27},{x:35,y:70},{x:65,y:70}],
-  '5-out': [{x:50,y:15},{x:18,y:38},{x:82,y:38},{x:30,y:72},{x:70,y:72}],
-};
 const lineMeanings:Record<Exclude<Tool,'move'>,{label:string;meaning:string}> = {
   movement:{label:'Red · Movement',meaning:'Player cut or run; arrow shows the route.'},
   cut:{label:'Teal · Cut',meaning:'A timed cut through space; the arrow shows the route.'},
@@ -24,7 +20,10 @@ const lineMeanings:Record<Exclude<Tool,'move'>,{label:string;meaning:string}> = 
   defense:{label:'Gray · Defense',meaning:'Defensive slide, rotation, or coverage.'},
 };
 
-export function BasketballTacticsBoard({system,onChange,roster,readOnly=false}:{system:MatchSystem;onChange?:(value:MatchSystem)=>void;roster:Athlete[];readOnly?:boolean}) {
+export function BasketballTacticsBoard({system,onChange,roster,readOnly=false,sportId='basketball'}:{system:MatchSystem;onChange?:(value:MatchSystem)=>void;roster:Athlete[];readOnly?:boolean;sportId?:string}) {
+  const sport=sportTactics(sportId)||sportTactics('basketball');
+  const formations=sport.formations;
+  const defaultShape=Object.keys(formations)[0];
   const [tool,setTool]=useState<Tool>('move');
   const [drawStart,setDrawStart]=useState<{x:number;y:number}|null>(null);
   const [moving,setMoving]=useState('');
@@ -76,7 +75,7 @@ export function BasketballTacticsBoard({system,onChange,roster,readOnly=false}:{
   function addPlayer(){
     const athlete=roster.find(a=>a.id===newPlayer);
     if(!athlete)return;
-    const point=formations['2-1-2'][system.players.length%5];
+    const point=formations[defaultShape][system.players.length%formations[defaultShape].length];
     update({players:[...system.players,{id:athlete.id,name:athlete.name,number:athlete.number||String(system.players.length+1),...point}]});
     setNewPlayer('');
   }
@@ -87,9 +86,9 @@ export function BasketballTacticsBoard({system,onChange,roster,readOnly=false}:{
   const available=roster.filter(a=>!system.players.some(p=>p.id===a.id));
   const px=(value:number)=>value*7.6, py=(value:number)=>value*4.3;
 
-  return <section className={'basketball-board '+(readOnly?'read-only':'')} aria-label="Basketball tactics board">
+  return <section className={'basketball-board '+(readOnly?'read-only':'')} aria-label={sport.name+' tactics board'}>
     {!readOnly&&<div className="basketball-board-tools">
-      <label>Starting shape<select aria-label="Starting shape" defaultValue="2-1-2" onChange={event=>applyFormation(event.target.value)}>{Object.keys(formations).map(name=><option key={name}>{name}</option>)}</select></label>
+      <label>Starting shape<select aria-label="Starting shape" defaultValue={defaultShape} onChange={event=>applyFormation(event.target.value)}>{Object.keys(formations).map(name=><option key={name}>{name}</option>)}</select></label>
       <div className="basketball-board-toolset" role="group" aria-label="Board tools">
         <button type="button" className={tool==='move'?'selected':''} aria-pressed={tool==='move'} onClick={()=>{setTool('move');setDrawStart(null)}}><Move size={15}/>Move players</button>
         <button type="button" className={tool==='movement'?'selected':''} aria-pressed={tool==='movement'} onClick={()=>{setTool('movement');setDrawStart(null)}}><span className="tactics-line-swatch movement"/><ArrowUpRight size={15}/>Movement</button>
@@ -101,23 +100,14 @@ export function BasketballTacticsBoard({system,onChange,roster,readOnly=false}:{
         <button type="button" className={tool==='defense'?'selected':''} aria-pressed={tool==='defense'} onClick={()=>{setTool('defense');setDrawStart(null)}}><span className="tactics-line-swatch defense"/><Shield size={15}/>Defense</button>
         <button type="button" className="icon-button" aria-label="Undo last arrow" disabled={!system.arrows.length} onClick={()=>update({arrows:system.arrows.slice(0,-1)})}><Trash2 size={15}/>Clear last arrow</button>
       </div>
-      <p className="basketball-board-hint">{tool==='move'?'Drag players to set their positions.':drawStart?`Choose the end point for this ${lineMeanings[tool].label.split(' · ')[1].toLowerCase()} line.`:`Choose a line type, then click its start and end points on the court.`}</p>
+      <p className="basketball-board-hint">{tool==='move'?'Drag players to set their positions.':drawStart?`Choose the end point for this ${lineMeanings[tool].label.split(' · ')[1].toLowerCase()} line.`:`Choose a line type, then click its start and end points on the playing surface.`}</p>
     </div>}
     <div className="basketball-court-wrap">
-      <svg ref={svgRef} className="basketball-court" viewBox="0 0 760 430" role="img" aria-label={readOnly?'Basketball tactics board':'Editable basketball tactics board'} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={()=>setMoving('')} onPointerLeave={()=>setMoving('')}>
+      <svg ref={svgRef} className="basketball-court" viewBox="0 0 760 430" role="img" aria-label={(readOnly?'':'Editable ')+sport.name+' tactics board'} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={()=>setMoving('')} onPointerLeave={()=>setMoving('')}>
         <defs>
           <marker id={markerId} markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="context-stroke"/></marker>
         </defs>
-        <rect x="8" y="8" width="744" height="414" rx="4" className="court-floor"/>
-        <g className="court-lines">
-          <line x1="380" y1="8" x2="380" y2="422"/>
-          <circle cx="380" cy="215" r="60"/>
-          <rect x="8" y="140" width="110" height="150"/><rect x="642" y="140" width="110" height="150"/>
-          <path d="M118 140 A75 75 0 0 1 118 290"/><path d="M642 140 A75 75 0 0 0 642 290"/>
-          <path d="M8 70 A160 160 0 0 1 8 360"/><path d="M752 70 A160 160 0 0 0 752 360"/>
-          <line x1="23" y1="190" x2="23" y2="240"/><line x1="737" y1="190" x2="737" y2="240"/>
-          <circle cx="38" cy="215" r="8"/><circle cx="722" cy="215" r="8"/>
-        </g>
+        <TacticsSurface sportId={sportId}/>
         {system.arrows.map(arrow=>{
           const x1=px(arrow.from.x),y1=py(arrow.from.y),x2=px(arrow.to.x),y2=py(arrow.to.y);
           const length=Math.hypot(x2-x1,y2-y1)||1,capX=(y2-y1)/length*9,capY=-(x2-x1)/length*9;
@@ -165,8 +155,8 @@ export function BasketballTacticsBoard({system,onChange,roster,readOnly=false}:{
           </div>
           {!arrow&&<p className="form-error">This action no longer has a matching drawn line.</p>}
         </article>;
-      }):<p className="muted">Draw an action on the court to create the first timeline step.</p>}
-      {preview&&<AnimatedPlaybook system={system} />}
+      }):<p className="muted">Draw an action on the playing surface to create the first timeline step.</p>}
+      {preview&&<AnimatedPlaybook system={system} sportId={sportId} />}
     </section>}
   </section>;
 }

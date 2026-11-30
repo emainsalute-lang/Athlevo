@@ -5,6 +5,9 @@ import { Maximize, Pause, Play, RotateCcw, SkipBack, SkipForward } from 'lucide-
 import type { MatchSystem } from '@/lib/domain';
 import { reconcileTacticsSteps } from '@/lib/tactics-playbook';
 
+import {TacticsSurface} from './tactics-surface';
+import {sportTactics} from '@/lib/sport-tactics';
+
 const speeds=[0.25,0.5,0.75,1,1.5];
 const actionLabels:Record<string,string>={movement:'Movement',cut:'Cut',pass:'Pass',screen:'Screen',dribble:'Dribble',shot:'Shot',defense:'Defensive rotation'};
 type TimelineEntry={step:NonNullable<MatchSystem['steps']>[number];arrow:MatchSystem['arrows'][number];start:number;end:number};
@@ -59,7 +62,7 @@ function formatTime(seconds:number) {
   return `${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}.${String(Math.floor(seconds*10)%10)}`;
 }
 
-export function AnimatedPlaybook({system,athleteId,athleteName,understood=false,onUnderstood,showAcknowledge=false}:{system:MatchSystem;athleteId?:string;athleteName?:string;understood?:boolean;onUnderstood?:()=>void;showAcknowledge?:boolean}) {
+export function AnimatedPlaybook({system,sportId='basketball',athleteId,athleteName,understood=false,onUnderstood,showAcknowledge=false}:{system:MatchSystem;sportId?:string;athleteId?:string;athleteName?:string;understood?:boolean;onUnderstood?:()=>void;showAcknowledge?:boolean}) {
   const timeline=useMemo(()=>timelineFor(system),[system]);
   const total=timeline[timeline.length-1]?.end||0;
   const [playhead,setPlayhead]=useState(0),[playing,setPlaying]=useState(false),[speed,setSpeed]=useState(0.5),[stepMode,setStepMode]=useState(true),[roleOnly,setRoleOnly]=useState(!!athleteId),[fullscreenError,setFullscreenError]=useState('');
@@ -103,9 +106,8 @@ export function AnimatedPlaybook({system,athleteId,athleteName,understood=false,
   return <section className="animated-playbook" ref={containerRef} aria-label={`Animated play ${system.name}`}>
     {athleteId&&<div className="playbook-role-card"><strong>{athleteName||rolePlayer?.name||'Player'}{rolePlayer?.number?` · #${rolePlayer.number}`:''}</strong><span>{rolePlayer?`Tactical position: ${rolePlayer.x.toFixed(0)}% from the left, ${rolePlayer.y.toFixed(0)}% from the top.`:'No player marker is assigned to this system yet.'}</span></div>}
     <div className="basketball-court-wrap playbook-court-wrap">
-      <svg className="basketball-court animated-court" viewBox="0 0 760 430" role="img" aria-label="Animated basketball play">
-        <rect x="8" y="8" width="744" height="414" rx="4" className="court-floor"/>
-        <g className="court-lines"><line x1="380" y1="8" x2="380" y2="422"/><circle cx="380" cy="215" r="60"/><rect x="8" y="140" width="110" height="150"/><rect x="642" y="140" width="110" height="150"/><path d="M118 140 A75 75 0 0 1 118 290"/><path d="M642 140 A75 75 0 0 0 642 290"/><path d="M8 70 A160 160 0 0 1 8 360"/><path d="M752 70 A160 160 0 0 0 752 360"/><line x1="23" y1="190" x2="23" y2="240"/><line x1="737" y1="190" x2="737" y2="240"/><circle cx="38" cy="215" r="8"/><circle cx="722" cy="215" r="8"/></g>
+      <svg className="basketball-court animated-court" viewBox="0 0 760 430" role="img" aria-label={'Animated '+(sportTactics(sportId)?.name||'Basketball')+' play'}>
+        <TacticsSurface sportId={sportId}/>
         {system.arrows.map(arrow=><line key={arrow.id} className={`playbook-route ${arrow.kind}`} x1={px(arrow.from.x)} y1={py(arrow.from.y)} x2={px(arrow.to.x)} y2={py(arrow.to.y)}/>)}
         {system.players.map(player=>{
           const point=active.positions.get(player.id)||{x:player.x,y:player.y};
