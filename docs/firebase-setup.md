@@ -18,7 +18,7 @@ The Vercel app uses the Firebase JavaScript SDK with the public web configuratio
 | `teamIds` | array | Empty |
 | `athleteIds` | array | Empty |
 
-Do this administrator bootstrap only for the academy owner. Regular Firebase accounts default to a viewer with no team records. Users cannot promote themselves or edit their own account permissions. The Firebase Console owner can manage the bootstrap document even when client access rules deny writes.
+Do this administrator bootstrap only for the academy owner. Public signup creates a viewer with empty team and family assignments. A requested team or role is informational and grants no access. Users land on a waiting screen until an administrator approves access. Users cannot promote themselves or edit their own account permissions. The Firebase Console owner can manage the bootstrap document even when client access rules deny writes.
 
 ## Deployment and login
 

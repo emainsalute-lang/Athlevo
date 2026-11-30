@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { AuthState } from '@/lib/auth-types';
 import {requestRecovery} from '@/lib/account-access';
-import { setupAccount, signIn } from '@/lib/api';
+import { setupAccount, signIn, createUserAccount } from '@/lib/api';
 
 export function Wordmark({ compact = false }: { compact?: boolean }) {
   return (
@@ -36,18 +36,22 @@ export default function Login({
   onSignedIn,
   onRetry,
   error: connectionError,
+  initialMode='sign-in',
 }: {
   auth: AuthState | null;
   onSignedIn: (auth: AuthState) => void;
   onRetry: () => void;
   error?: string;
+  initialMode?:'sign-in'|'create-account';
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [visible, setVisible] = useState(false);
   const [portalType, setPortalType] = useState<'staff' | 'family'>('staff');
   const [recovering,setRecovering]=useState(false),[recoveryNotice,setRecoveryNotice]=useState('');
+  const [registering,setRegistering]=useState(initialMode==='create-account'&&auth?.provider==='firebase');
   const setup = auth?.setupRequired;
+  const creating=!!setup||registering;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,16 +59,18 @@ export default function Login({
 
     const form = new FormData(event.currentTarget);
     const password = String(form.get('password'));
-    if (setup && password !== form.get('confirm')) {
+    if (creating && password !== form.get('confirm')) {
       setError('The passwords do not match.');
       return;
     }
 
     setBusy(true);
     try {
-      const result = setup
-        ? await setupAccount(String(form.get('name')), String(form.get('email')), password)
-        : await signIn(String(form.get('email')), password);
+      const result = registering
+        ? await createUserAccount(String(form.get('name')),String(form.get('email')),password,String(form.get('requestedTeam')||''),portalType==='family'?'parent':'coach')
+        : setup
+          ? await setupAccount(String(form.get('name')), String(form.get('email')), password)
+          : await signIn(String(form.get('email')), password);
       onSignedIn(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign in. Try again.');
@@ -92,9 +98,9 @@ export default function Login({
               </button>
             </div>
           )}
-          <h1 id="sign-in-title">{setup ? "Create administrator account" : portalType === 'family' ? "Family and player sign in" : "Staff sign in"}</h1>
+          <h1 id="sign-in-title">{registering ? "Create your account" : setup ? "Create administrator account" : portalType === 'family' ? "Family and player sign in" : "Staff sign in"}</h1>
           <p className="auth-intro">
-            {setup
+            {registering ? 'Create an account. An administrator will assign your role and team before you can see records.' : setup
               ? 'Create the first administrator account for this academy.'
               : portalType === 'family'
                 ? 'View schedules, development reports, attendance and academy updates.'
@@ -126,7 +132,7 @@ export default function Login({
           ) : (
             <>{recovering?<form onSubmit={async event=>{event.preventDefault();setBusy(true);setError('');setRecoveryNotice('');try{const form=new FormData(event.currentTarget);setRecoveryNotice((await requestRecovery(String(form.get('email')))).message)}catch(e){setError(e instanceof Error?e.message:'Could not request recovery.')}finally{setBusy(false)}}}><h2>Recover your account</h2><p>{auth.recoveryEmailAvailable?'Enter your sign-in email to request a secure reset link.':'Email recovery is not configured. Ask your administrator for a secure recovery link.'}</p>{recoveryNotice&&<p role="status">{recoveryNotice}</p>}<fieldset disabled={busy}><label>Email address<input type="email" name="email" required autoComplete="email"/></label><button className="primary" disabled={busy||!auth.recoveryEmailAvailable}>Request reset link</button><button type="button" onClick={()=>{setRecovering(false);setError('');setRecoveryNotice('')}}>Back to sign in</button></fieldset></form>:<form onSubmit={submit}>
               <fieldset disabled={busy}>
-                {setup && (
+                {creating && (
                   <label className="auth-label">
                     Full name
                     <div className="auth-input">
@@ -149,10 +155,10 @@ export default function Login({
                     <input
                       name="password"
                       type={visible ? 'text' : 'password'}
-                      autoComplete={setup ? 'new-password' : 'current-password'}
-                      placeholder={setup ? 'At least 12 characters' : 'Enter your password'}
+                      autoComplete={creating ? 'new-password' : 'current-password'}
+                      placeholder={creating ? 'At least 12 characters' : 'Enter your password'}
                       required
-                      minLength={auth.provider==='firebase'?6:12}
+                      minLength={creating?12:auth.provider==='firebase'?6:12}
                       maxLength={200}
                     />
                     <button
@@ -165,7 +171,7 @@ export default function Login({
                     </button>
                   </div>
                 </label>
-                {setup && (
+                {creating && (
                   <label className="auth-label">
                     Confirm password
                     <div className="auth-input">
@@ -182,18 +188,20 @@ export default function Login({
                     </div>
                   </label>
                 )}
+                {registering&&<label className="auth-label">Team name (optional)<div className="auth-input"><Users size={17}/><input name="requestedTeam" maxLength={100} autoComplete="organization" placeholder="Tell your administrator which team you belong to"/></div><small>This is a request. It does not grant access to that team's data.</small></label>}
                 <div className="auth-session-note">
                   <ShieldCheck size={14} />
                   <span>{auth.provider==='firebase'?'Your sign-in is secured by Firebase.':'Sessions expire after 8 hours.'}</span>
                 </div>
                 <button className="primary auth-submit" disabled={busy}>
                   {busy && <LoaderCircle size={18} className="spin" />}
-                  {busy ? (setup ? 'Creating account…' : 'Signing in…') : setup ? 'Create account' : 'Sign in'}
+                  {busy ? (creating ? 'Creating account…' : 'Signing in…') : creating ? 'Create account' : 'Sign in'}
                 </button>
               </fieldset>
-            </form>}{!setup&&!recovering&&<button type="button" className="text-link" onClick={()=>{setRecovering(true);setError('')}}>Forgot password?</button>}</>
+            </form>}{!creating&&!recovering&&<button type="button" className="text-link" onClick={()=>{setRecovering(true);setError('')}}>Forgot password?</button>}</>
           )}
 
+          {auth?.provider==='firebase'&&!recovering&&<p><button type="button" className="secondary" disabled={busy} onClick={()=>{setRegistering(value=>!value);setError('');setRecoveryNotice('')}}>{registering?'Already have an account? Sign in':'New user? Create account'}</button></p>}
           <p><a className="secondary" href="/demo/">Explore the demo academy</a></p><div className="auth-contact"><p>{portalType === 'family' && <a href="/register/">Apply for registration</a>}</p>
             {setup
               ? 'Already have an account? Refresh to sign in.'

@@ -4,6 +4,8 @@ export type PortalUser = {
     name: string;
     email: string;
     role: PortalRole;
+    requestedTeam?:string;
+    requestedRole?:'coach'|'parent'|'player';
 };
 export type AuthState = {
     user: PortalUser | null;

@@ -3,6 +3,7 @@ import {api} from './api';
 import {libsqlBinding} from './libsql';
 import {migrateLibsql} from './migrate-libsql';
 import type {PortalBindings} from './auth';
+import {firebaseForHostname} from '../lib/firebase-mode';
 
 let database:Promise<D1Database>|undefined;
 
@@ -20,6 +21,18 @@ async function persistentDatabase(){
 }
 
 export async function vercelRequest(request:Request,loadDatabase:()=>Promise<D1Database>=persistentDatabase):Promise<Response>{
+ const requestUrl=new URL(request.url);
+ if(firebaseForHostname(requestUrl.hostname,process.env.NEXT_PUBLIC_AUTH_PROVIDER)){
+  const headers={'Cache-Control':'no-store','X-Athlevo-Auth-Provider':'firebase'};
+  const path=requestUrl.pathname.replace(/\/$/,'');
+  if(path==='/api/auth/session'&&request.method==='GET'){
+   // Public bootstrap only. Private records remain protected by Firebase Auth
+   // and Firestore rules; this response does not authenticate an HTTP caller.
+   return Response.json({user:null,mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true},{headers});
+  }
+  if(path==='/api/health'&&request.method==='GET')return Response.json({ok:true,authProvider:'firebase',storage:'firestore',commit:process.env.VERCEL_GIT_COMMIT_SHA||null},{headers});
+  return Response.json({error:'The academy now uses Firebase. Refresh the page to use the updated sign-in and account creation forms.',code:'CLIENT_UPDATE_REQUIRED'},{status:426,headers});
+ }
  if(!process.env.TURSO_DATABASE_URL||!process.env.TURSO_AUTH_TOKEN){
   return Response.json({error:'The academy database is not connected. An administrator must configure TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in Vercel, then redeploy.',code:'DATABASE_NOT_CONFIGURED'},{status:503,headers:{'Cache-Control':'no-store'}});
  }

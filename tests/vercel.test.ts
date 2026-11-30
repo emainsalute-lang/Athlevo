@@ -33,9 +33,10 @@ test('production migrations initialize once and preserve existing records on res
 });
 
 test('Vercel API returns JSON configuration errors and uses secure email/password sessions',async()=>{
- const previousUrl=process.env.TURSO_DATABASE_URL,previousToken=process.env.TURSO_AUTH_TOKEN;
+ const previousUrl=process.env.TURSO_DATABASE_URL,previousToken=process.env.TURSO_AUTH_TOKEN,previousProvider=process.env.NEXT_PUBLIC_AUTH_PROVIDER;
  const client=createClient({url:'file::memory:'});
  try{
+  process.env.NEXT_PUBLIC_AUTH_PROVIDER='api';
   delete process.env.TURSO_DATABASE_URL;delete process.env.TURSO_AUTH_TOKEN;
   const missing=await vercelRequest(new Request('https://academy.example/api/auth/session'));
   assert.equal(missing.status,503);assert.equal((await missing.json() as {code:string}).code,'DATABASE_NOT_CONFIGURED');
@@ -62,5 +63,21 @@ test('Vercel API returns JSON configuration errors and uses secure email/passwor
   client.close();
   if(previousUrl===undefined)delete process.env.TURSO_DATABASE_URL;else process.env.TURSO_DATABASE_URL=previousUrl;
   if(previousToken===undefined)delete process.env.TURSO_AUTH_TOKEN;else process.env.TURSO_AUTH_TOKEN=previousToken;
+  if(previousProvider===undefined)delete process.env.NEXT_PUBLIC_AUTH_PROVIDER;else process.env.NEXT_PUBLIC_AUTH_PROVIDER=previousProvider;
  }
+});
+
+test('Firebase deployment bootstrap does not contact Turso or return its configuration error',async()=>{
+ const provider=process.env.NEXT_PUBLIC_AUTH_PROVIDER;
+ try{
+  delete process.env.NEXT_PUBLIC_AUTH_PROVIDER;
+  const unavailable=async():Promise<D1Database>=>{throw Error('SQL backend must not be loaded')};
+  const response=await vercelRequest(new Request('https://aathlevo.vercel.app/api/auth/session'),unavailable);
+  assert.equal(response.status,200);assert.equal(response.headers.get('x-athlevo-auth-provider'),'firebase');
+  const text=await response.text();assert.ok(!text.includes('TURSO'));assert.equal(JSON.parse(text).provider,'firebase');
+  const privateEndpoint=await vercelRequest(new Request('https://aathlevo.vercel.app/api/workspace'),unavailable);
+  assert.equal(privateEndpoint.status,426);assert.equal((await privateEndpoint.json() as {code:string}).code,'CLIENT_UPDATE_REQUIRED');
+  const health=await vercelRequest(new Request('https://aathlevo.vercel.app/api/health'),unavailable);
+  assert.equal((await health.json() as {authProvider:string}).authProvider,'firebase');
+ }finally{if(provider===undefined)delete process.env.NEXT_PUBLIC_AUTH_PROVIDER;else process.env.NEXT_PUBLIC_AUTH_PROVIDER=provider}
 });

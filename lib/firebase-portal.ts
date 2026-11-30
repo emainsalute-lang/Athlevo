@@ -11,6 +11,7 @@ import {teamWorkspace,mergeTeamWorkspace} from './team-access';
 import {stampSessionCreators} from './session-feedback';
 import {emptyEnrollment,profileFor,duplicates,ageOn,type EnrollmentState} from './enrollment';
 import type {AuthState} from './auth-types';
+import {firebaseSignupSchema,signupAccountRecord} from './firebase-registration';
 
 class PortalFailure extends Error{constructor(message:string,public status=400){super(message)}}
 function fail(message:string,status=400):never{throw new PortalFailure(message,status)}
@@ -133,6 +134,16 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
    return json({user,mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState);
   }
   if(route==='/auth/login'){await firebaseSignIn(String(input.email),String(input.password));return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState)}
+  if(route==='/auth/signup'){
+   if(auth.currentUser)fail('Sign out before creating another account.',409);
+   const registration=firebaseSignupSchema.parse(input);
+   const created=await createUserWithEmailAndPassword(auth,registration.email,registration.password);
+   try{
+    await updateProfile(created.user,{displayName:registration.name});
+    await setDoc(ref('accounts/'+created.user.uid),signupAccountRecord(registration));
+   }catch(error){await deleteUser(created.user).catch(()=>{});throw error}
+   return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState,201);
+  }
   if(route==='/auth/logout'){await firebaseSignOut();return json({ok:true})}
   if(route==='/auth/recovery/request'){try{await firebaseResetPassword(String(input.email))}catch(error){if(!['auth/user-not-found','auth/invalid-email'].includes((error as {code:string}).code))throw error}return json({message:'If this email has an account, Firebase will send password reset instructions.'})}
   const user=await account();
@@ -146,6 +157,16 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
   if(route==='/workspace'){if(method==='GET')return json(await loadWorkspace(user));return json(await saveWorkspace(user,input.data,input.revision,input.summary))}
   if(route==='/audit'){if(user.role!=='admin')return json({entries:[]});const rows=await getDocs(collection(db,'audit'));return json({entries:rows.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>Number((b as Record<string,unknown>).revision||0)-Number((a as Record<string,unknown>).revision||0)).slice(0,25)})}
   if(route==='/staff'){administrator(user);if(method==='POST')return json({user:await createAccount(user,input)},201);const rows=await getDocs(collection(db,'accounts'));return json({users:rows.docs.map(d=>({id:d.id,...d.data()})).filter(d=>['admin','coach','viewer'].includes((d as FirebaseAccount).role))})}
+  if(route==='/staff/role'){
+   administrator(user);
+   const change=z.object({userId:z.string().min(1),role:z.enum(['coach','viewer','parent','player'])}).strict().parse(input);
+   await runTransaction(db,async tx=>{
+    const target=ref('accounts/'+change.userId),record=await tx.get(target);
+    if(!record.exists()||record.data().role==='admin')fail('Choose a non-administrator account.',403);
+    tx.update(target,{role:change.role,...(['parent','player'].includes(change.role)?{teamIds:[],athleteIds:[]}:{athleteIds:[]})});
+   });
+   return json({ok:true});
+  }
   if(route==='/enrollment/players'){
    editor(user);const snapshot=await loadWorkspace(user);if(snapshot.revision!==input.revision)fail('Records changed. Reload before saving.',409);
    const athlete=athleteSchema.parse(input.athlete);if(user.role!=='admin'&&!snapshot.data.athletes.some(a=>a.id===athlete.id))fail('This player is outside your assigned teams.',403);
@@ -189,6 +210,8 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
   if(error instanceof z.ZodError)return json({error:error.issues[0]?.message||'Check the form details.'},400);
   const code=(error as {code?:string}).code||'';
   if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found'].includes(code))return json({error:'Email or password is incorrect.'},401);
+  if(code==='auth/email-already-in-use')return json({error:'An account already uses this email. Sign in or reset your password.'},409);
+  if(['auth/invalid-email','auth/weak-password','auth/password-does-not-meet-requirements'].includes(code))return json({error:'Enter a valid email and a password that meets the account requirements.'},400);
   if(code==='auth/operation-not-allowed')return json({error:'Enable Email/Password in Firebase Authentication.'},503);
   if(code==='auth/too-many-requests')return json({error:'Too many sign-in attempts. Please try again later.'},429);
   if(code==='permission-denied')return json({error:'Firebase access rules need to be published, or this account has not been assigned access.'},403);

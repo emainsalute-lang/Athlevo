@@ -57,6 +57,8 @@ export const loadAudit = (sportId?:string) => request<{
 }>('/audit'+(sportId?'?sport='+encodeURIComponent(sportId):''));
 export const getAuth = () => request<AuthState>('/auth/session');
 export const signIn = (email: string, password: string) => request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+export const createUserAccount=(name:string,email:string,password:string,requestedTeam:string,requestedRole:'coach'|'parent'|'player')=>request<AuthState>('/auth/signup',{method:'POST',body:JSON.stringify({name,email,password,requestedTeam,requestedRole})});
+export const updateStaffRole=(userId:string,role:'coach'|'viewer'|'parent'|'player')=>request<{ok:boolean}>('/staff/role',{method:'POST',body:JSON.stringify({userId,role})});
 export const setupAccount = (name: string, email: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
 export const signOut = () => request<{
     ok: boolean;

@@ -12,7 +12,16 @@ service cloud.firestore {
   }
   match /accounts/{uid} {
    allow get: if signedIn() && (request.auth.uid == uid || admin());
-   allow list, create, update, delete: if admin();
+   allow create: if admin() || (signedIn() && request.auth.uid == uid
+     && request.resource.data.keys().hasOnly(['name','email','role','teamIds','athleteIds','requestedTeam','requestedRole'])
+     && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 100
+     && request.resource.data.email == request.auth.token.email
+     && request.resource.data.role == 'viewer'
+     && request.resource.data.teamIds is list && request.resource.data.teamIds.size() == 0
+     && request.resource.data.athleteIds is list && request.resource.data.athleteIds.size() == 0
+     && request.resource.data.requestedTeam is string && request.resource.data.requestedTeam.size() <= 100
+     && request.resource.data.requestedRole in ['coach','parent','player']);
+   allow list, update, delete: if admin();
   }
   match /catalog/main { allow read: if signedIn(); allow write: if admin(); }
   match /academy/main { allow read, write: if admin(); }
