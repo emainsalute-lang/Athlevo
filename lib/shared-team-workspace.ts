@@ -3,9 +3,9 @@ import type {FirebaseAccount} from './firebase-workspace';
 
 // A private team workspace is owned by the authenticated account UID. Its
 // manager role applies only to that workspace, never to the legacy academy.
-export function withPrivateTeamWorkspace(account:FirebaseAccount):FirebaseAccount{
+export function withPrivateTeamWorkspace(account:FirebaseAccount,coachUnlocked=false):FirebaseAccount{
  return account.role==='viewer'&&!account.teamIds.length&&!account.athleteIds.length
-  ?{...account,role:'admin',workspaceMode:'shared'}:account;
+  ?{...account,role:coachUnlocked?'admin':'viewer',workspaceMode:'shared'}:account;
 }
 export function privateWorkspacePath(uid:string){
  if(!uid||uid.includes('/'))throw Error('Invalid team account.');

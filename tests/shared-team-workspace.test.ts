@@ -7,7 +7,7 @@ const pending:FirebaseAccount={id:'team-owner',name:'Invictus Basketball Academy
 
 test('unassigned accounts manage their private workspace without global role changes',()=>{
  const shared=withPrivateTeamWorkspace(pending);
- assert.equal(shared.workspaceMode,'shared');assert.equal(shared.role,'admin');
+ assert.equal(shared.workspaceMode,'shared');assert.equal(shared.role,'viewer');assert.equal(withPrivateTeamWorkspace(pending,true).role,'admin');
  assert.equal(pending.role,'viewer');assert.deepEqual(pending.teamIds,[]);
  assert.equal(privateWorkspacePath(shared.id),'preferences/team-owner');
  for(const user of [{...pending,role:'admin' as const},{...pending,role:'coach' as const,teamIds:['team-a']},{...pending,role:'parent' as const,athleteIds:['child-a']},{...pending,teamIds:['team-a']}]){

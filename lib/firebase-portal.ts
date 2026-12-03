@@ -2,7 +2,8 @@
 
 import {deleteApp,initializeApp} from 'firebase/app';
 import {createUserWithEmailAndPassword,deleteUser,EmailAuthProvider,getAuth,reauthenticateWithCredential,updatePassword,updateProfile} from 'firebase/auth';
-import {collection,doc,getDoc,getDocs,runTransaction,setDoc,Timestamp,type DocumentReference,type Transaction} from 'firebase/firestore';
+import {collection,doc,getDoc,getDocs,runTransaction,setDoc,Timestamp,addDoc,serverTimestamp,query,orderBy,limit,type DocumentReference,type Transaction} from 'firebase/firestore';
+import {newCoachGuard,isCoachUnlocked,unlockCoach,lockCoach,nextCoachProof} from './coach-access';
 import {teamInviteSchema,inviteCodeSchema,inviteAccountPatch} from './team-invites';
 import {generateTeamLoginCode,teamLoginPassword} from './team-login';
 import {z} from 'zod';
@@ -52,7 +53,9 @@ async function account():Promise<FirebaseAccount>{
  const role=await getDoc(ref('accounts/'+user.uid));
  const record=role.data();
  const parsed=z.object({role:z.enum(['admin','coach','viewer','parent','player']),name:z.string().optional(),teamIds:z.array(z.string()).default([]),athleteIds:z.array(z.string()).default([])}).safeParse(record);
- return withPrivateTeamWorkspace({id:user.uid,name:parsed.success?parsed.data.name||user.displayName||user.email||'User':user.displayName||user.email||'User',email:user.email||'',role:parsed.success?parsed.data.role:'viewer',teamIds:parsed.success?parsed.data.teamIds:[],athleteIds:parsed.success?parsed.data.athleteIds:[]});
+ const member=withPrivateTeamWorkspace({id:user.uid,name:parsed.success?parsed.data.name||user.displayName||user.email||'User':user.displayName||user.email||'User',email:user.email||'',role:parsed.success?parsed.data.role:'viewer',teamIds:parsed.success?parsed.data.teamIds:[],athleteIds:parsed.success?parsed.data.athleteIds:[]});
+ if(member.workspaceMode==='shared'&&await isCoachUnlocked(user.uid,(await getDoc(ref(privateWorkspacePath(user.uid)))).data()||{}))member.role='admin';
+ return member;
 }
 const administrator=(user:FirebaseAccount)=>{if(user.role!=='admin'||user.workspaceMode==='shared')fail('This action requires a separate academy staff account. Teammates can use your shared team login.',403)};
 const editor=(user:FirebaseAccount)=>{if(!['admin','coach'].includes(user.role))fail('Your account has read-only access.',403)};
@@ -89,7 +92,7 @@ async function saveWorkspace(user:FirebaseAccount,input:Snapshot['data'],revisio
   const timestamp=now();stampSessionCreators(previous.data,next,user,timestamp);
   const result={data:next,revision:revision+1,updatedAt:timestamp};
   const sharedAudit=[{summary:user.name+': '+summary,createdAt:timestamp,revision:result.revision},...(record.sharedAudit||[])].slice(0,50);
-  const updated={...record,sharedWorkspace:JSON.stringify(result),sharedAudit};checkPrivateWorkspaceSize(updated);
+  const updated={...record,sharedWorkspace:JSON.stringify(result),sharedAudit,...await nextCoachProof(user.id,record)};checkPrivateWorkspaceSize(updated);
   tx.set(target,updated);return result;
  });
  return runTransaction(db,async tx=>{
@@ -159,6 +162,7 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
    return json({user,mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState);
   }
   if(route==='/auth/login'){
+   lockCoach();
    try{await firebaseSignIn(String(input.email),await teamLoginPassword(String(input.password),input.loginCode))}catch(error){if(['auth/invalid-credential','auth/wrong-password'].includes((error as {code:string}).code))fail('The email, password or team login code is incorrect.',401);throw error}
    return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState);
   }
@@ -171,15 +175,37 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
     await updateProfile(created.user,{displayName:registration.name});
     await setDoc(ref('accounts/'+created.user.uid),signupAccountRecord(registration));
    }catch(error){await deleteUser(created.user).catch(()=>{});throw error}
+   const guard=await newCoachGuard(created.user.uid);
+   await setDoc(ref(privateWorkspacePath(created.user.uid)),{coachRevision:guard.coachRevision,coachCommitment:guard.coachCommitment},{merge:true});
    const createdUser=await account();
    // Account creation must not leave a signed-in session behind. The creator
    // saves the generated code, then authenticates through the login form.
    await firebaseSignOut();
-   return json({user:createdUser,mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true,createdLoginCode},201);
+   return json({user:createdUser,mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true,createdLoginCode,createdCoachCode:guard.code},201);
   }
-  if(route==='/auth/logout'){await firebaseSignOut();return json({ok:true})}
+  if(route==='/auth/logout'){lockCoach();await firebaseSignOut();return json({ok:true})}
   if(route==='/auth/recovery/request'){try{await firebaseResetPassword(String(input.email))}catch(error){if(!['auth/user-not-found','auth/invalid-email'].includes((error as {code:string}).code))throw error}return json({message:'If this email has an account, Firebase will send password reset instructions.'})}
   const user=await account();
+  if(route==='/auth/coach'){
+   if(user.workspaceMode!=='shared')fail('Coach codes are used with shared team accounts.');
+   if(method==='GET')return json({configured:!!(await privateRecord(user)).coachCommitment,unlocked:user.role==='admin'});
+   if(method==='DELETE'){lockCoach(user.id);return json({ok:true})}
+   if(input.setup===true){
+    const guard=await newCoachGuard(user.id);
+    await runTransaction(db,async tx=>{const target=privateRef(user),record=(await tx.get(target)).data()||{};if(record.coachCommitment)fail('A coach code already exists. Use the private code saved by your coach.');tx.set(target,{...record,coachRevision:guard.coachRevision,coachCommitment:guard.coachCommitment})});
+    return json({createdCoachCode:guard.code});
+   }
+   try{await unlockCoach(user.id,z.string().min(1).parse(input.code),await privateRecord(user))}catch{fail('The private coach code is incorrect.',403)}
+   return json({ok:true});
+  }
+  if(route==='/team/comments'){
+   if(user.workspaceMode!=='shared')fail('Team discussion is available for shared team accounts.');
+   const comments=collection(privateRef(user),'comments');
+   if(method==='GET'){const rows=await getDocs(query(comments,orderBy('createdAt','desc'),limit(100)));return json({comments:rows.docs.map(row=>({id:row.id,...row.data(),createdAt:row.data().createdAt?.toDate?.().toISOString()||''})).reverse()})}
+   const value=z.object({author:z.string().trim().min(1).max(100),body:z.string().trim().min(1).max(2000),kind:z.enum(['comment','question'])}).strict().parse(input);
+   await addDoc(comments,{...value,createdAt:serverTimestamp()});return json({ok:true},201);
+  }
+  if(user.workspaceMode==='shared'&&user.role!=='admin'&&['/auth/team-code','/auth/password'].includes(route))fail('Only the coach can change account settings.',403);
   if(route==='/access/join'){
    const code=inviteCodeSchema.parse(input.code);
    await runTransaction(db,async tx=>{
@@ -293,7 +319,7 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
      const profile={...profileFor(state,input.athleteId),...input};
      const index=state.profiles.findIndex(p=>p.athleteId===input.athleteId);
      if(index<0)state.profiles.push(profile);else state.profiles[index]=profile;
-     const updated={...record,sharedEnrollment:JSON.stringify(state),enrollmentRevision:(record.enrollmentRevision||0)+1};
+     const updated={...record,sharedEnrollment:JSON.stringify(state),enrollmentRevision:(record.enrollmentRevision||0)+1,...await nextCoachProof(user.id,record)};
      checkPrivateWorkspaceSize(updated);tx.set(target,updated);
     });return json({ok:true});
    }

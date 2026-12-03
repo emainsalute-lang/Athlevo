@@ -59,7 +59,7 @@ export const getAuth = () => request<AuthState>('/auth/session');
 export const joinTeamWithCode=(code:string)=>request<AuthState>('/access/join',{method:'POST',body:JSON.stringify({code})});
 export const setFirebaseStaffTeams=(userId:string,teamIds:string[])=>request<{ok:boolean}>('/staff/teams',{method:'POST',body:JSON.stringify({userId,teamIds})});
 export const signIn = (email: string, password: string, loginCode?:string) => request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, ...(loginCode?{loginCode}:{}) }) });
-export type TeamSignupResult=AuthState & {createdLoginCode?:string};
+export type TeamSignupResult=AuthState & {createdLoginCode?:string;createdCoachCode?:string};
 export const createUserAccount=(name:string,email:string,password:string,requestedTeam:string,requestedRole:'coach'|'parent'|'player')=>request<TeamSignupResult>('/auth/signup',{method:'POST',body:JSON.stringify({name,email,password,requestedTeam,requestedRole})});
 export const updateStaffRole=(userId:string,role:'coach'|'viewer'|'parent'|'player')=>request<{ok:boolean}>('/staff/role',{method:'POST',body:JSON.stringify({userId,role})});
 export const setupAccount = (name: string, email: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, email, password }) });

@@ -36,3 +36,9 @@ test('signup code screen can lead to login while account settings keep their own
  const settings=renderToStaticMarkup(createElement(TeamLoginCode,props));
  assert.ok(settings.includes('Continue to team account'));
 });
+test('signup separates the shared login code from the private coach editing code',()=>{
+ const markup=renderToStaticMarkup(createElement(TeamLoginCode,{code:generateTeamLoginCode(),coachCode:generateTeamLoginCode(),email:'team@example.test',onContinue:()=>{}}));
+ assert.ok(markup.includes('Private coach code'));
+ assert.ok(markup.includes('Keep this code to yourself'));
+ assert.ok(markup.includes('keep the coach code private'));
+});
