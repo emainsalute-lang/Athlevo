@@ -50,7 +50,7 @@ export default function Login({
   const [error, setError] = useState('');
   const [visible, setVisible] = useState(false);
   const [legacyLogin,setLegacyLogin]=useState(false);
-  const [created,setCreated]=useState<{auth:AuthState;code:string}|null>(null);
+  const [created,setCreated]=useState<{auth:AuthState;code:string;coachCode?:string}|null>(null);
   const [signupEmail,setSignupEmail]=useState('');
   const [portalType, setPortalType] = useState<'staff' | 'family'>('staff');
   const [recovering,setRecovering]=useState(false),[recoveryNotice,setRecoveryNotice]=useState('');
@@ -77,7 +77,9 @@ export default function Login({
           ? await setupAccount(String(form.get('name')), String(form.get('email')), password)
           : await signIn(String(form.get('email')), password,legacyLogin?undefined:String(form.get('loginCode')||''));
       if('createdLoginCode' in result&&typeof result.createdLoginCode==='string'){
-        const {createdLoginCode,...state}=result;setCreated({auth:state,code:createdLoginCode});return;
+        const {createdLoginCode,...state}=result;
+        const {createdCoachCode,...cleanState}=state as AuthState&{createdCoachCode?:string};
+        setCreated({auth:cleanState,code:createdLoginCode,coachCode:createdCoachCode});return;
       }
       onSignedIn(result);
     } catch (err) {
@@ -87,7 +89,7 @@ export default function Login({
     }
   }
 
-  if(created)return <div className="auth-page"><div className="auth-brand"><Wordmark/><span className="auth-brand-label">Team account</span></div><main className="team-login-created"><TeamLoginCode code={created.code} email={created.auth.user?.email||''} continueLabel="Continue to login" onContinue={()=>{setSignupEmail(created.auth.user?.email||'');setCreated(null);setRegistering(false);setLegacyLogin(false);setError('');setVisible(false)}}/></main></div>;
+  if(created)return <div className="auth-page"><div className="auth-brand"><Wordmark/><span className="auth-brand-label">Team account</span></div><main className="team-login-created"><TeamLoginCode code={created.code} coachCode={created.coachCode} email={created.auth.user?.email||''} continueLabel="Continue to login" onContinue={()=>{setSignupEmail(created.auth.user?.email||'');setCreated(null);setRegistering(false);setLegacyLogin(false);setError('');setVisible(false)}}/></main></div>;
 
   return (
     <div className="auth-page">

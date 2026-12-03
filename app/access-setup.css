@@ -50,4 +50,19 @@
 .team-login-settings { padding: 20px 0; margin: 20px 0; border-block: 1px solid #e1e8e1; }
 .team-login-settings form label { margin-top: 16px; }
 .auth-form-panel .team-login-legacy { display: flex; gap: 8px; align-items: center; font-size: 12px; margin: 18px 0; color: #657168; }
+.coach-access-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; padding: 18px; background: #eef4ef; border: 1px solid #d3e1d5; border-radius: 10px; }
+.coach-access-bar > div:first-child { flex: 1; min-width: 200px; }
+.coach-access-bar strong, .team-discussion h2 { display: flex; gap: 8px; align-items: center; }
+.coach-access-bar p { margin: 6px 0 0; font-size: 12px; color: #53665a; line-height: 1.6; }
+.coach-access-form { display: grid; gap: 12px; width: 100%; padding-top: 14px; border-top: 1px solid #d3e1d5; }
+.coach-access-form label { display: grid; gap: 8px; font-size: 13px; }
+.coach-access-form input { width: 100%; min-width: 0; }
+.team-discussion { margin-top: 24px; }
+.team-discussion-list { max-height: 400px; overflow: auto; }
+.team-discussion-list article { border-bottom: 1px solid var(--line); padding: 16px 0; }
+.team-discussion-list article > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }
+.team-discussion-list article span { border-radius: 4px; background: #edf3ee; padding: 3px 6px; color: #4c7157; }
+.team-discussion-list article time { color: var(--ink-muted); margin-left: auto; }
+.team-discussion-list article p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 0; font-size: 13px; }
+.private-coach-code { padding: 16px; background: #fcf6e8; border: 1px solid #e7d5a8; border-radius: 8px; margin: 20px 0; }
 @media(max-width: 600px) { .access-options { grid-template-columns: 1fr; }.access-setup-main { padding: 24px 16px 40px; }.access-guide { padding: 20px 16px; }.access-option { padding: 24px; }.access-copy-row { flex-wrap: wrap; }.access-setup-header { padding: 18px 16px; }.access-fields :is(th,td) { padding: 8px; } }

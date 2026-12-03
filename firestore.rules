@@ -57,7 +57,38 @@ service cloud.firestore {
      && request.resource.data.payload is string && request.resource.data.payload.size() <= 500000;
    allow delete: if admin();
   }
-  match /preferences/{uid} { allow read, write: if signedIn() && request.auth.uid == uid; }
+  function coachGuardValid() {
+   return request.resource.data.coachRevision is int && request.resource.data.coachRevision >= 0
+    && request.resource.data.coachCommitment is string && request.resource.data.coachCommitment.matches('^[a-f0-9]{64}$');
+  }
+  function coachWrite() {
+   return coachGuardValid() && request.resource.data.coachRevision == resource.data.coachRevision + 1
+    && request.resource.data.coachCommitment != resource.data.coachCommitment
+    && request.resource.data.coachProof is string && request.resource.data.coachProof.matches('^[a-f0-9]{64}$')
+    && hashing.sha256(request.resource.data.coachProof).toHexString() == resource.data.coachCommitment;
+  }
+  match /preferences/{uid} {
+   allow read: if signedIn() && request.auth.uid == uid;
+   allow create: if signedIn() && request.auth.uid == uid
+    && (request.resource.data.keys().hasOnly(['sportId'])
+      || (request.resource.data.keys().hasOnly(['sportId','coachRevision','coachCommitment']) && coachGuardValid() && request.resource.data.coachRevision == 0));
+   allow update: if signedIn() && request.auth.uid == uid
+    && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sportId'])
+     || (!resource.data.keys().hasAny(['coachCommitment'])
+       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coachRevision','coachCommitment'])
+       && coachGuardValid() && request.resource.data.coachRevision == 0)
+     || (resource.data.keys().hasAny(['coachCommitment']) && coachWrite()));
+   allow delete: if false;
+   match /comments/{commentId} {
+    allow read: if signedIn() && request.auth.uid == uid;
+    allow create: if signedIn() && request.auth.uid == uid
+     && request.resource.data.keys().hasOnly(['author','body','kind','createdAt'])
+     && request.resource.data.author is string && request.resource.data.author.size() >= 1 && request.resource.data.author.size() <= 100
+     && request.resource.data.body is string && request.resource.data.body.size() >= 1 && request.resource.data.body.size() <= 2000
+     && request.resource.data.kind in ['comment','question'] && request.resource.data.createdAt == request.time;
+    allow update, delete: if false;
+   }
+  }
   match /playerAccess/{playerId} { allow read: if playerReader(playerId); allow write: if admin(); }
   match /profiles/{playerId} {
    allow read: if playerReader(playerId);
