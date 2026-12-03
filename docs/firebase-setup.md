@@ -24,7 +24,7 @@ Do this administrator bootstrap only for the academy owner. Public signup create
 
 ### Shared team account login
 
-New public accounts receive a random 128-bit team login code immediately after signup. The code is shown once with a save confirmation. Teammates use the same account email, password and code and therefore have the same permissions. This is a shared credential, not separate member identities or MFA. Separate team invite codes remain available for staff who should use their own accounts.
+New public accounts receive a random 128-bit team login code immediately after signup. Signup signs out the temporary Firebase session. The code is shown once with a save confirmation; **Continue to login** then opens the login form with the team email prefilled. The creator must sign in with the password and saved code before entering the app. Teammates use the same account email, password and code and therefore have the same permissions. This is a shared credential, not separate member identities or MFA. Separate team invite codes remain available for staff who should use their own accounts.
 
 The app derives the Firebase password from both the entered password and normalized team login code using SHA-256 with a versioned domain and unambiguous JSON encoding. Firebase then applies its own password storage protections. No raw login code or password is stored in Firestore, localStorage or workspace backups. An omitted or wrong login code cannot authenticate a code-enabled account, including through the older-account option.
 

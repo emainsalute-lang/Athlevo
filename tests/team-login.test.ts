@@ -29,3 +29,10 @@ test('new account code presentation requires saving the code before continuing',
  assert.ok(markup.includes('This code is shown once.'));
  assert.ok(markup.includes('disabled=""'));
 });
+test('signup code screen can lead to login while account settings keep their own action',()=>{
+ const props={code:generateTeamLoginCode(),email:'team@example.test',onContinue:()=>{}};
+ const signup=renderToStaticMarkup(createElement(TeamLoginCode,{...props,continueLabel:'Continue to login'}));
+ assert.ok(signup.includes('Continue to login'));assert.ok(!signup.includes('Continue to team account'));
+ const settings=renderToStaticMarkup(createElement(TeamLoginCode,props));
+ assert.ok(settings.includes('Continue to team account'));
+});

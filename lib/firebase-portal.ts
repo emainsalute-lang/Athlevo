@@ -153,7 +153,11 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
     await updateProfile(created.user,{displayName:registration.name});
     await setDoc(ref('accounts/'+created.user.uid),signupAccountRecord(registration));
    }catch(error){await deleteUser(created.user).catch(()=>{});throw error}
-   return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true,createdLoginCode},201);
+   const createdUser=await account();
+   // Account creation must not leave a signed-in session behind. The creator
+   // saves the generated code, then authenticates through the login form.
+   await firebaseSignOut();
+   return json({user:createdUser,mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true,createdLoginCode},201);
   }
   if(route==='/auth/logout'){await firebaseSignOut();return json({ok:true})}
   if(route==='/auth/recovery/request'){try{await firebaseResetPassword(String(input.email))}catch(error){if(!['auth/user-not-found','auth/invalid-email'].includes((error as {code:string}).code))throw error}return json({message:'If this email has an account, Firebase will send password reset instructions.'})}

@@ -51,6 +51,7 @@ export default function Login({
   const [visible, setVisible] = useState(false);
   const [legacyLogin,setLegacyLogin]=useState(false);
   const [created,setCreated]=useState<{auth:AuthState;code:string}|null>(null);
+  const [signupEmail,setSignupEmail]=useState('');
   const [portalType, setPortalType] = useState<'staff' | 'family'>('staff');
   const [recovering,setRecovering]=useState(false),[recoveryNotice,setRecoveryNotice]=useState('');
   const [registering,setRegistering]=useState(initialMode==='create-account'&&auth?.provider==='firebase');
@@ -86,7 +87,7 @@ export default function Login({
     }
   }
 
-  if(created)return <div className="auth-page"><div className="auth-brand"><Wordmark/><span className="auth-brand-label">Team account</span></div><main className="team-login-created"><TeamLoginCode code={created.code} email={created.auth.user?.email||''} onContinue={()=>onSignedIn(created.auth)}/></main></div>;
+  if(created)return <div className="auth-page"><div className="auth-brand"><Wordmark/><span className="auth-brand-label">Team account</span></div><main className="team-login-created"><TeamLoginCode code={created.code} email={created.auth.user?.email||''} continueLabel="Continue to login" onContinue={()=>{setSignupEmail(created.auth.user?.email||'');setCreated(null);setRegistering(false);setLegacyLogin(false);setError('');setVisible(false)}}/></main></div>;
 
   return (
     <div className="auth-page">
@@ -108,6 +109,7 @@ export default function Login({
             </div>
           )}
           <h1 id="sign-in-title">{registering ? "Create your team account" : setup ? "Create administrator account" : portalType === 'family' ? "Family and player sign in" : "Team sign in"}</h1>
+          {signupEmail&&!registering&&<p className="notice" role="status">Your team account is ready. Sign in with your password and the login code you saved.</p>}
           <p className="auth-intro">
             {registering ? 'Create your account and save the team login code we generate. Share the account email, password and code with your teammates.' : setup
               ? 'Create the first administrator account for this academy.'
@@ -154,7 +156,7 @@ export default function Login({
                   Email address
                   <div className="auth-input">
                     <Mail size={17} />
-                    <input name="email" type="email" autoComplete="username" placeholder="you@academy.com" required />
+                    <input name="email" type="email" autoComplete="username" placeholder="you@academy.com" defaultValue={signupEmail} required />
                   </div>
                 </label>
                 <label className="auth-label">
