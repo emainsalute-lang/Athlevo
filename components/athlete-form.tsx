@@ -38,6 +38,8 @@ export default function AthleteForm({athlete,sports,busy,onSave,existing=[]}:{at
     await onSave(record,{photo:preparedPhoto,removePhoto:removePhoto&&!photo,allowDuplicate:f.get('allowDuplicate')==='on'});
   }catch(e){setError(e instanceof Error?e.message:'Could not save this profile.')}finally{setPreparing(false)}}
   return <><p className="eyebrow">{terms.participant==='player'?'Player record':'Athlete record'}</p><h2>{athlete?'Edit '+terms.participant:'Add '+terms.participant}</h2>
+    <p className="record-form-description">Keep every detail in one place. Complete the fields below; * marks a required field.</p>
+    <nav className="record-form-sections" aria-label="Registration sections"><a href="#player-personal">01 Personal details</a><a href="#player-guardians">02 Guardians</a><a href="#player-emergency">03 Emergency</a><a href="#player-registration">04 Registration</a></nav>
     {error&&<div className="form-error" role="alert">{error}</div>}
     <form className="player-registration-form" onSubmit={submit} onChange={e=>{if(e.target instanceof HTMLInputElement&&e.target.name==='allowDuplicate')return;const f=new FormData(e.currentTarget);setIdentity({name:String(f.get('name')||''),dob:String(f.get('dob')||''),email:String(f.get('email')||'')})}}><fieldset disabled={disabled}>
       <div className="player-photo-picker">{preview?<span className="record-avatar player-avatar player-avatar-large"><img src={preview} alt="Selected profile photo"/></span>:<PlayerAvatar athlete={{name:identity.name,photoId:removePhoto?'':initial.photoId}} large/>}
@@ -46,7 +48,7 @@ export default function AthleteForm({athlete,sports,busy,onSave,existing=[]}:{at
           {removePhoto&&initial.photoId&&<button type="button" className="text-link" onClick={()=>setRemovePhoto(false)}>Keep current photo</button>}
         </div>
       </div>
-      <h3>Personal details</h3><div className="formgrid">
+      <h3 id="player-personal" tabIndex={-1}>Personal details</h3><div className="formgrid">
         <label>Full name *<input name="name" required maxLength={150} autoComplete="name" defaultValue={initial.name}/></label>
         <label>Preferred name<input name="preferredName" maxLength={100} defaultValue={initial.preferredName}/></label>
         <label>Date of birth<input name="dob" type="date" max={localDate()} defaultValue={initial.dob}/></label>
@@ -59,7 +61,7 @@ export default function AthleteForm({athlete,sports,busy,onSave,existing=[]}:{at
         <label>City / area<input name="city" maxLength={100} defaultValue={initial.city}/></label>
         <label className="wide">Home address<textarea name="homeAddress" rows={2} maxLength={500} autoComplete="street-address" defaultValue={initial.homeAddress}/></label>
       </div>
-      <h3>Parents and guardians</h3><p className="notice">Add a separate contact for each parent or guardian.</p>
+      <h3 id="player-guardians" tabIndex={-1}>Parents and guardians</h3><p className="notice">Add a separate contact for each parent or guardian.</p>
       {parents.map((parent,i)=><section className="player-contact-editor" key={i}><div className="sectiontitle"><h4>Parent / guardian {i+1}</h4>{parents.length>1&&<button type="button" className="text-link danger" onClick={()=>setParents(rows=>rows.filter((_,n)=>n!==i))}><Trash2 size={15}/>Remove contact</button>}</div><div className="formgrid">
         <label>Full name{parentHasData(parent)?' *':''}<input name={'parent-'+i+'-name'} value={parent.name} required={parentHasData(parent)} maxLength={100} onChange={e=>parentPatch(i,{name:e.target.value})}/></label>
         <label>Relationship<select name={'parent-'+i+'-relationship'} value={parent.relationship} onChange={e=>parentPatch(i,{relationship:e.target.value})}>{['Parent/guardian','Mother','Father','Guardian','Other'].map(v=><option key={v}>{v}</option>)}</select></label>
@@ -68,11 +70,11 @@ export default function AthleteForm({athlete,sports,busy,onSave,existing=[]}:{at
         <label>Email address<input name={'parent-'+i+'-email'} type="email" value={parent.email||''} maxLength={254} onChange={e=>parentPatch(i,{email:e.target.value})}/></label>
       </div></section>)}
       {parents.length<4&&<button type="button" className="secondary" onClick={()=>setParents(rows=>[...rows,blankParent()])}><Plus size={16}/>Add parent or guardian</button>}
-      <h3>Emergency contacts</h3>
+      <h3 id="player-emergency" tabIndex={-1}>Emergency contacts</h3>
       {initial.contact&&!initial.emergencyContacts?.length&&<p className="notice">Previously recorded: {initial.contact}</p>}
       {emergency.map((contact,i)=><section className="player-contact-editor" key={i}><div className="sectiontitle"><h4>Emergency contact {i+1}</h4>{emergency.length>1&&<button type="button" className="text-link danger" onClick={()=>setEmergency(rows=>rows.filter((_,n)=>n!==i))}>Remove contact</button>}</div><div className="formgrid"><label>Full name{emergencyHasData(contact)?' *':''}<input name={'emergency-'+i+'-name'} value={contact.name} required={emergencyHasData(contact)} maxLength={100} onChange={e=>emergencyPatch(i,{name:e.target.value})}/></label><label>Relationship<input name={'emergency-'+i+'-relationship'} value={contact.relationship} maxLength={80} onChange={e=>emergencyPatch(i,{relationship:e.target.value})}/></label><label>Phone{emergencyHasData(contact)?' *':''}<input name={'emergency-'+i+'-phone'} type="tel" value={contact.phone} required={emergencyHasData(contact)} minLength={emergencyHasData(contact)?3:undefined} maxLength={60} onChange={e=>emergencyPatch(i,{phone:e.target.value})}/></label></div></section>)}
       {emergency.length<5&&<button type="button" onClick={()=>setEmergency(rows=>[...rows,blankEmergency()])}><Plus size={16}/>Add emergency contact</button>}
-      <h3>Academy registration</h3><div className="formgrid">
+      <h3 id="player-registration" tabIndex={-1}>Academy registration</h3><div className="formgrid">
         <label>Sport *<select value={sportId} onChange={e=>{const next=sports.find(s=>s.id===e.target.value)!;setSport(next.id);setCategory(next.categories[0]);setDiscipline(next.disciplines[0])}}>{sports.map(s=><option value={s.id} key={s.id}>{s.name}</option>)}</select></label>
         <label>Age group *<select value={category} onChange={e=>setCategory(e.target.value)}>{sport.categories.map(v=><option key={v}>{v}</option>)}</select></label>
         <label>{terms.role} *<select value={discipline} onChange={e=>setDiscipline(e.target.value)}>{sport.disciplines.map(v=><option key={v}>{v}</option>)}</select></label>
