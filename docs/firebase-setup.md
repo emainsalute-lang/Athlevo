@@ -22,6 +22,16 @@ Do this administrator bootstrap only for the academy owner. Public signup create
 
 ## Deployment and login
 
+### Shared team account login
+
+New public accounts receive a random 128-bit team login code immediately after signup. The code is shown once with a save confirmation. Teammates use the same account email, password and code and therefore have the same permissions. This is a shared credential, not separate member identities or MFA. Separate team invite codes remain available for staff who should use their own accounts.
+
+The app derives the Firebase password from both the entered password and normalized team login code using SHA-256 with a versioned domain and unambiguous JSON encoding. Firebase then applies its own password storage protections. No raw login code or password is stored in Firestore, localStorage or workspace backups. An omitted or wrong login code cannot authenticate a code-enabled account, including through the older-account option.
+
+Existing accounts can sign in using **My account does not have a login code yet**, then generate a code in Settings → My account → Shared team login. Code creation/replacement requires reauthentication with the current password and existing code if enabled. Password changes also require the current code and preserve it. Generating a replacement changes future sign-ins, but does not terminate already signed-in sessions.
+
+Firebase's email password recovery resets the underlying credential and clears the previous code requirement. After recovery, sign in using the no-code option with the new password and generate a new team code in My account. Only the account email holder receives recovery emails. Team login codes do not assign academy permissions; existing owner and team roles are retained.
+
 Push the repository and let Vercel deploy it using the tracked `vercel.json`. Firebase is selected automatically on `*.vercel.app`. For a custom domain, configure `NEXT_PUBLIC_AUTH_PROVIDER=firebase` and redeploy. Sign in normally with the account email and password. There is no need to give users API keys or Turso settings.
 
 The public web configuration can be overridden with the corresponding `NEXT_PUBLIC_FIREBASE_*` environment variables. Never place a Firebase service-account private key in frontend variables or this repository. Analytics is not initialized by the login integration.

@@ -58,8 +58,9 @@ export const loadAudit = (sportId?:string) => request<{
 export const getAuth = () => request<AuthState>('/auth/session');
 export const joinTeamWithCode=(code:string)=>request<AuthState>('/access/join',{method:'POST',body:JSON.stringify({code})});
 export const setFirebaseStaffTeams=(userId:string,teamIds:string[])=>request<{ok:boolean}>('/staff/teams',{method:'POST',body:JSON.stringify({userId,teamIds})});
-export const signIn = (email: string, password: string) => request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) });
-export const createUserAccount=(name:string,email:string,password:string,requestedTeam:string,requestedRole:'coach'|'parent'|'player')=>request<AuthState>('/auth/signup',{method:'POST',body:JSON.stringify({name,email,password,requestedTeam,requestedRole})});
+export const signIn = (email: string, password: string, loginCode?:string) => request<AuthState>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, ...(loginCode?{loginCode}:{}) }) });
+export type TeamSignupResult=AuthState & {createdLoginCode?:string};
+export const createUserAccount=(name:string,email:string,password:string,requestedTeam:string,requestedRole:'coach'|'parent'|'player')=>request<TeamSignupResult>('/auth/signup',{method:'POST',body:JSON.stringify({name,email,password,requestedTeam,requestedRole})});
 export const updateStaffRole=(userId:string,role:'coach'|'viewer'|'parent'|'player')=>request<{ok:boolean}>('/staff/role',{method:'POST',body:JSON.stringify({userId,role})});
 export const setupAccount = (name: string, email: string, password: string) => request<AuthState>('/auth/setup', { method: 'POST', body: JSON.stringify({ name, email, password }) });
 export const signOut = () => request<{
@@ -76,9 +77,9 @@ export const addStaff = (data: {
 }) => request<{
     user: PortalUser;
 }>('/staff', { method: 'POST', body: JSON.stringify(data) });
-export const changePassword = (current: string, password: string) => request<{
+export const changePassword = (current: string, password: string, loginCode?:string) => request<{
     ok: boolean;
-}>('/auth/password', { method: 'POST', body: JSON.stringify({ current, password }) });
+}>('/auth/password', { method: 'POST', body: JSON.stringify({ current, password, ...(loginCode?{loginCode}:{}) }) });
 
 export const getSportPreference=()=>request<{sportId:string|null}>('/preferences');
 export const setSportPreference=(sportId:string)=>request<{sportId:string}>('/preferences',{method:'PUT',body:JSON.stringify({sportId})});

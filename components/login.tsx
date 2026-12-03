@@ -9,6 +9,7 @@ import {
   Layers3,
   LoaderCircle,
   LockKeyhole,
+  KeyRound,
   Mail,
   ShieldCheck,
   UserRound,
@@ -17,6 +18,7 @@ import {
 import type { AuthState } from '@/lib/auth-types';
 import {requestRecovery} from '@/lib/account-access';
 import { setupAccount, signIn, createUserAccount } from '@/lib/api';
+import TeamLoginCode from './team-login-code';
 
 export function Wordmark({ compact = false }: { compact?: boolean }) {
   return (
@@ -47,6 +49,8 @@ export default function Login({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [visible, setVisible] = useState(false);
+  const [legacyLogin,setLegacyLogin]=useState(false);
+  const [created,setCreated]=useState<{auth:AuthState;code:string}|null>(null);
   const [portalType, setPortalType] = useState<'staff' | 'family'>('staff');
   const [recovering,setRecovering]=useState(false),[recoveryNotice,setRecoveryNotice]=useState('');
   const [registering,setRegistering]=useState(initialMode==='create-account'&&auth?.provider==='firebase');
@@ -70,7 +74,10 @@ export default function Login({
         ? await createUserAccount(String(form.get('name')),String(form.get('email')),password,String(form.get('requestedTeam')||''),portalType==='family'?'parent':'coach')
         : setup
           ? await setupAccount(String(form.get('name')), String(form.get('email')), password)
-          : await signIn(String(form.get('email')), password);
+          : await signIn(String(form.get('email')), password,legacyLogin?undefined:String(form.get('loginCode')||''));
+      if('createdLoginCode' in result&&typeof result.createdLoginCode==='string'){
+        const {createdLoginCode,...state}=result;setCreated({auth:state,code:createdLoginCode});return;
+      }
       onSignedIn(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign in. Try again.');
@@ -78,6 +85,8 @@ export default function Login({
       setBusy(false);
     }
   }
+
+  if(created)return <div className="auth-page"><div className="auth-brand"><Wordmark/><span className="auth-brand-label">Team account</span></div><main className="team-login-created"><TeamLoginCode code={created.code} email={created.auth.user?.email||''} onContinue={()=>onSignedIn(created.auth)}/></main></div>;
 
   return (
     <div className="auth-page">
@@ -98,13 +107,13 @@ export default function Login({
               </button>
             </div>
           )}
-          <h1 id="sign-in-title">{registering ? "Create your account" : setup ? "Create administrator account" : portalType === 'family' ? "Family and player sign in" : "Staff sign in"}</h1>
+          <h1 id="sign-in-title">{registering ? "Create your team account" : setup ? "Create administrator account" : portalType === 'family' ? "Family and player sign in" : "Team sign in"}</h1>
           <p className="auth-intro">
-            {registering ? 'Create your account, then enter your academy invite code to join your team instantly.' : setup
+            {registering ? 'Create your account and save the team login code we generate. Share the account email, password and code with your teammates.' : setup
               ? 'Create the first administrator account for this academy.'
               : portalType === 'family'
                 ? 'View schedules, development reports, attendance and academy updates.'
-                : 'Access academy, coach, or read-only staff tools.'}
+                : 'Use your team account email, password and saved team login code.'}
           </p>
 
           {(error || connectionError) && (
@@ -130,14 +139,14 @@ export default function Login({
               <p className="auth-help">Contact your administrator if you need access.</p>
             </>
           ) : (
-            <>{recovering?<form onSubmit={async event=>{event.preventDefault();setBusy(true);setError('');setRecoveryNotice('');try{const form=new FormData(event.currentTarget);setRecoveryNotice((await requestRecovery(String(form.get('email')))).message)}catch(e){setError(e instanceof Error?e.message:'Could not request recovery.')}finally{setBusy(false)}}}><h2>Recover your account</h2><p>{auth.recoveryEmailAvailable?'Enter your sign-in email to request a secure reset link.':'Email recovery is not configured. Ask your administrator for a secure recovery link.'}</p>{recoveryNotice&&<p role="status">{recoveryNotice}</p>}<fieldset disabled={busy}><label>Email address<input type="email" name="email" required autoComplete="email"/></label><button className="primary" disabled={busy||!auth.recoveryEmailAvailable}>Request reset link</button><button type="button" onClick={()=>{setRecovering(false);setError('');setRecoveryNotice('')}}>Back to sign in</button></fieldset></form>:<form onSubmit={submit}>
+            <>{recovering?<form onSubmit={async event=>{event.preventDefault();setBusy(true);setError('');setRecoveryNotice('');try{const form=new FormData(event.currentTarget);setRecoveryNotice((await requestRecovery(String(form.get('email')))).message)}catch(e){setError(e instanceof Error?e.message:'Could not request recovery.')}finally{setBusy(false)}}}><h2>Recover your account</h2><p>{auth.recoveryEmailAvailable?'Enter your sign-in email to request a secure reset link.':'Email recovery is not configured. Ask your administrator for a secure recovery link.'}</p>{auth.provider==='firebase'&&<p className="notice">Resetting your password also resets the team login code. After resetting, choose the no-code sign-in option and create a new code in Settings.</p>}{recoveryNotice&&<p role="status">{recoveryNotice}</p>}<fieldset disabled={busy}><label>Email address<input type="email" name="email" required autoComplete="email"/></label><button className="primary" disabled={busy||!auth.recoveryEmailAvailable}>Request reset link</button><button type="button" onClick={()=>{setRecovering(false);setError('');setRecoveryNotice('')}}>Back to sign in</button></fieldset></form>:<form onSubmit={submit}>
               <fieldset disabled={busy}>
                 {creating && (
                   <label className="auth-label">
-                    Full name
+                    {registering?'Team / academy name':'Full name'}
                     <div className="auth-input">
                       <UserRound size={17} />
-                      <input name="name" autoComplete="name" placeholder="Full name" required minLength={2} maxLength={100} />
+                      <input name="name" autoComplete={registering?'organization':'name'} placeholder={registering?'Your team or academy name':'Full name'} required minLength={2} maxLength={100} />
                     </div>
                   </label>
                 )}
@@ -171,6 +180,7 @@ export default function Login({
                     </button>
                   </div>
                 </label>
+                {auth.provider==='firebase'&&!creating&&<><label className="check team-login-legacy"><input type="checkbox" checked={legacyLogin} onChange={event=>setLegacyLogin(event.target.checked)}/>My account does not have a login code yet</label>{!legacyLogin&&<label className="auth-label">Team login code<div className="auth-input"><KeyRound size={17}/><input name="loginCode" required autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="Enter your saved team login code"/></div><small>Keep this code safe. You need it with your password every time you sign in.</small></label>}</>}
                 {creating && (
                   <label className="auth-label">
                     Confirm password
@@ -188,7 +198,7 @@ export default function Login({
                     </div>
                   </label>
                 )}
-                {registering&&<label className="auth-label">Team name (optional)<div className="auth-input"><Users size={17}/><input name="requestedTeam" maxLength={100} autoComplete="organization" placeholder="Your academy team"/></div><small>After signup, use your academy invite code to connect your team.</small></label>}
+                {registering&&<p className="notice">Your login code will appear after account creation. Everyone sharing this login uses the same account access.</p>}
                 <div className="auth-session-note">
                   <ShieldCheck size={14} />
                   <span>{auth.provider==='firebase'?'Your sign-in is secured by Firebase.':'Sessions expire after 8 hours.'}</span>

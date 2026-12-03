@@ -4,6 +4,7 @@ import {deleteApp,initializeApp} from 'firebase/app';
 import {createUserWithEmailAndPassword,deleteUser,EmailAuthProvider,getAuth,reauthenticateWithCredential,updatePassword,updateProfile} from 'firebase/auth';
 import {collection,doc,getDoc,getDocs,runTransaction,setDoc,Timestamp,type DocumentReference,type Transaction} from 'firebase/firestore';
 import {teamInviteSchema,inviteCodeSchema,inviteAccountPatch} from './team-invites';
+import {generateTeamLoginCode,teamLoginPassword} from './team-login';
 import {z} from 'zod';
 import {firebaseConfig,firebaseResetPassword,firebaseSignIn,firebaseSignOut,getFirebaseServices} from './firebase';
 import {blankFirebaseWorkspace,combineTeamSnapshots,applyTeamProjection,firebaseFamilyMember,type FirebaseAccount} from './firebase-workspace';
@@ -139,16 +140,20 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
    const user=auth.currentUser?await account():null;
    return json({user,mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState);
   }
-  if(route==='/auth/login'){await firebaseSignIn(String(input.email),String(input.password));return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState)}
+  if(route==='/auth/login'){
+   try{await firebaseSignIn(String(input.email),await teamLoginPassword(String(input.password),input.loginCode))}catch(error){if(['auth/invalid-credential','auth/wrong-password'].includes((error as {code:string}).code))fail('The email, password or team login code is incorrect.',401);throw error}
+   return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState);
+  }
   if(route==='/auth/signup'){
    if(auth.currentUser)fail('Sign out before creating another account.',409);
    const registration=firebaseSignupSchema.parse(input);
-   const created=await createUserWithEmailAndPassword(auth,registration.email,registration.password);
+   const createdLoginCode=generateTeamLoginCode();
+   const created=await createUserWithEmailAndPassword(auth,registration.email,await teamLoginPassword(registration.password,createdLoginCode));
    try{
     await updateProfile(created.user,{displayName:registration.name});
     await setDoc(ref('accounts/'+created.user.uid),signupAccountRecord(registration));
    }catch(error){await deleteUser(created.user).catch(()=>{});throw error}
-   return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState,201);
+   return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true,createdLoginCode},201);
   }
   if(route==='/auth/logout'){await firebaseSignOut();return json({ok:true})}
   if(route==='/auth/recovery/request'){try{await firebaseResetPassword(String(input.email))}catch(error){if(!['auth/user-not-found','auth/invalid-email'].includes((error as {code:string}).code))throw error}return json({message:'If this email has an account, Firebase will send password reset instructions.'})}
@@ -190,7 +195,20 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
    await runTransaction(db,async tx=>{const target=ref('accounts/'+change.userId),member=await tx.get(target);if(!member.exists()||!['coach','viewer'].includes(member.data().role))fail('Choose a staff account.');tx.update(target,{teamIds:change.teamIds})});
    return json({ok:true});
   }
-  if(route==='/auth/password'){if(!auth.currentUser?.email)fail('Sign in again.',401);await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,String(input.current)));await updatePassword(auth.currentUser,String(input.password));return json({ok:true})}
+  if(route==='/auth/team-code'){
+   if(!auth.currentUser?.email)fail('Sign in again.',401);
+   const current=z.string().min(1).max(200).parse(input.current);
+   await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,await teamLoginPassword(current,input.loginCode)));
+   const createdLoginCode=generateTeamLoginCode();
+   await updatePassword(auth.currentUser,await teamLoginPassword(current,createdLoginCode));
+   return json({createdLoginCode});
+  }
+  if(route==='/auth/password'){
+   if(!auth.currentUser?.email)fail('Sign in again.',401);
+   const password=z.string().min(12).max(200).parse(input.password);
+   await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,await teamLoginPassword(String(input.current),input.loginCode)));
+   await updatePassword(auth.currentUser,await teamLoginPassword(password,input.loginCode));return json({ok:true});
+  }
   if(route==='/auth/setup')fail('Create your account in Firebase Authentication. An administrator must assign its access.',403);
   if(route==='/preferences'){
    const target=ref('preferences/'+user.id);
@@ -252,7 +270,8 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
   if(error instanceof PortalFailure)return json({error:error.message},error.status);
   if(error instanceof z.ZodError)return json({error:error.issues[0]?.message||'Check the form details.'},400);
   const code=(error as {code?:string}).code||'';
-  if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found'].includes(code))return json({error:'Email or password is incorrect.'},401);
+  if(['auth/invalid-credential','auth/wrong-password','auth/user-not-found'].includes(code))return json({error:'The email, password or team login code is incorrect.'},401);
+  if(error instanceof Error&&error.message==='Enter your complete team login code.')return json({error:error.message},400);
   if(code==='auth/email-already-in-use')return json({error:'An account already uses this email. Sign in or reset your password.'},409);
   if(['auth/invalid-email','auth/weak-password','auth/password-does-not-meet-requirements'].includes(code))return json({error:'Enter a valid email and a password that meets the account requirements.'},400);
   if(code==='auth/operation-not-allowed')return json({error:'Enable Email/Password in Firebase Authentication.'},503);

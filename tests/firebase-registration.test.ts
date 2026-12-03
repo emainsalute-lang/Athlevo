@@ -21,14 +21,15 @@ test('signup rejects requests to choose privileged roles or access other teams',
  const malicious={...parsed,role:'admin',teamIds:['other-team']};
  assert.deepEqual(signupAccountRecord(malicious).teamIds,[]);assert.equal(signupAccountRecord(malicious).role,'viewer');
 });
-test('Firebase login offers signup with full name, confirmation, and a team request',()=>{
+test('Firebase login offers team signup and requires a saved code for new account sign-in',()=>{
  const auth:AuthState={user:null,mode:'local',provider:'firebase',setupRequired:false};
  const props={auth,onSignedIn:()=>{},onRetry:()=>{}};
  const signin=renderToStaticMarkup(createElement(Login,props));
  assert.ok(signin.includes('New user? Create account'));assert.ok(!signin.includes('name="confirm"'));
  const signup=renderToStaticMarkup(createElement(Login,{...props,initialMode:'create-account'}));
- for(const field of ['name','email','password','confirm','requestedTeam'])assert.ok(signup.includes('name="'+field+'"'),field);
- assert.ok(signup.includes('Create your account'));assert.ok(signup.includes('academy invite code'));
+ for(const field of ['name','email','password','confirm'])assert.ok(signup.includes('name="'+field+'"'),field);
+ assert.ok(signin.includes('name="loginCode"'));assert.ok(signin.includes('My account does not have a login code yet'));
+ assert.ok(signup.includes('Create your team account'));assert.ok(signup.includes('team login code'));
  assert.ok(!signup.includes('Create administrator account'));
  const hosted=renderToStaticMarkup(createElement(Login,{...props,auth:{user:null,mode:'hosted',setupRequired:false}}));
  assert.ok(!hosted.includes('New user? Create account'));
