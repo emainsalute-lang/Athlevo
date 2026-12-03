@@ -4,6 +4,12 @@ The Vercel app uses the Firebase JavaScript SDK with the public web configuratio
 
 ## Private shared team workspaces
 
+### Live team updates
+
+Shared-account sessions subscribe to the account-owned preferences document using a Firestore realtime listener. Committed workspace changes appear automatically on every signed-in teammate/player device. Local pending writes and repeated metadata events do not produce duplicate updates, and older revisions cannot replace newer records. The listener is removed on logout or account change. The interface reports live, connecting, offline and error states; Refresh remains available if listening fails.
+
+Viewers receive new records immediately, including open read-only dialogs. Coach edits and active saves are protected: incoming changes wait while an editable form is open, and the existing conflict/reload flow prevents saving an older revision over newer data. This feature does not require new database rules and can ship independently of coach-only editing.
+
 ### Coach-only editing on a shared login
 
 Shared team sessions now default to `viewer`. The creator receives a separate private coach code at signup in addition to the shared login code. Keep the coach code private; after signing in, use **Coach unlock** to enable editing in that browser session. **Lock editing**, logout or page reload clears the in-memory unlock. Teammates can view and post comments/questions but cannot save records or change account settings. Names on shared-account comments are self-reported, not verified individual identities.

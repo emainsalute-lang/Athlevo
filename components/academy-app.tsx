@@ -6,6 +6,7 @@ import { ApiError, setFirebaseStaffTeams, loadWorkspace, saveWorkspace, loadAudi
 import { type Snapshot, type View, type Workspace, type Athlete, workspaceSchema, updateAthlete, removeAthlete, localDate } from '@/lib/domain';
 import { participantText } from '@/lib/ui-copy';
 import type { AuthState } from '@/lib/auth-types';
+import {workspaceUpdateDecision,type LiveStatus} from '@/lib/live-workspace';
 import SportChooser from './sport-chooser';
 import {sportWorkspace,mergeSportBackup,mergeSportSession,sportTerms} from '@/lib/sport-workspace';
 import {getSportPreference,setSportPreference} from '@/lib/api';
@@ -62,6 +63,7 @@ export default function AcademyApp() {
     const [showSetup,setShowSetup]=useState(false),[setupDismissed,setSetupDismissed]=useState(false);
     const [activeSportId,setActiveSportId]=useState(''),[choosingSport,setChoosingSport]=useState(true),[sportBusy,setSportBusy]=useState(false),[sportError,setSportError]=useState('');
     const [registrationMemberId,setRegistrationMemberId]=useState('');
+    const [liveStatus,setLiveStatus]=useState<LiveStatus>('connecting'),[remoteSnapshot,setRemoteSnapshot]=useState<Snapshot|null>(null);
     const importRef = useRef<HTMLInputElement>(null), saving = useRef(false);
     const admin = auth?.user?.role === 'admin', canEdit = auth?.user?.role === 'admin' || auth?.user?.role === 'coach';
     async function reload() { setLoading(true); setError(''); try {
@@ -104,6 +106,27 @@ export default function AcademyApp() {
         setLegacyAvailable(!!localStorage.getItem('academy-hub-v2'));
     }
     catch { } return () => window.removeEventListener('popstate', sync); }, []);
+    useEffect(()=>{
+        if(auth?.provider!=='firebase'||auth.user?.workspaceMode!=='shared')return;
+        const uid=auth.user.id;let stopped=false,unsubscribe:(()=>void)|undefined;
+        setRemoteSnapshot(null);setLiveStatus(navigator.onLine?'connecting':'offline');
+        const offline=()=>setLiveStatus('offline');
+        const online=()=>setLiveStatus('connecting');
+        window.addEventListener('offline',offline);window.addEventListener('online',online);
+        void import('@/lib/firebase-live').then(({watchPrivateWorkspace})=>{
+            if(stopped)return;
+            unsubscribe=watchPrivateWorkspace(uid,incoming=>setRemoteSnapshot(current=>!current||incoming.revision>current.revision?incoming:current),status=>{if(!stopped)setLiveStatus(navigator.onLine?status:'offline')});
+        }).catch(()=>{if(!stopped)setLiveStatus('error')});
+        return()=>{stopped=true;unsubscribe?.();window.removeEventListener('offline',offline);window.removeEventListener('online',online)};
+    },[auth?.provider,auth?.user?.id,auth?.user?.workspaceMode]);
+    useEffect(()=>{
+        if(!remoteSnapshot)return;
+        const editing=canEdit&&((!!dialog&&dialog.type!=='profile')||showSetup||['settings','registrations','coaches','communication','administration'].includes(view));
+        const decision=workspaceUpdateDecision(snapshot,remoteSnapshot,editing,busy||saving.current);
+        if(decision==='defer'){if(!busy&&!saving.current)setConflict(true);return}
+        if(decision==='apply'){setSnapshot(remoteSnapshot);setConflict(false)}
+        setRemoteSnapshot(current=>current===remoteSnapshot?null:current);
+    },[remoteSnapshot,snapshot,canEdit,dialog,busy,showSetup,view]);
     useEffect(() => { if (notice) {
         const timer = setTimeout(() => setNotice(''), 6500);
         return () => clearTimeout(timer);
@@ -326,7 +349,7 @@ export default function AcademyApp() {
                     void commit(w => removeAthlete(w, a.id), 'Deleted '+terms.participant);
             }}>Delete {terms.participant}</button><button className="primary" onClick={() => setDialog({ type: 'athlete', id: a.id })}>Edit profile</button></div>}</>;
     }
-    return <><PortalShell availableViews={admin?undefined:auth.user.workspaceMode==='shared'?teamViews.filter(item=>!['settings','registrations'].includes(item)):teamViews} searchWorkspace={fullData} onOpenSearchProfile={openRegisteredProfile} view={view} user={auth.user} academy={data.academy} sportName={selectedSport.name} sportId={activeSportId} onSwitchSport={()=>{if(busy)return;setChoosingSport(true);setDialog(null);setSportError('');setNotice('')}} athleteCount={data.athletes.length} onNavigate={navigate} onLogout={() => void logout()} signOutHref={auth.mode==='hosted'?'/signout-with-chatgpt?return_to=%2F':undefined} onRefresh={() => void reload()} refreshing={loading}><div className="page-heading"><div><div className="page-section-label">{view === 'settings' ? 'Settings' : selectedSport.name}</div><h1>{pageTitles[view][0]}</h1>{pageTitles[view][1] && <p>{pageTitles[view][1]}</p>}</div><div className="page-heading-actions">{view === 'overview' && <span className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</span>}{view === 'athletes' && canEdit && <button className="secondary" onClick={exportCSV}><Download size={15}/>Export CSV</button>}{labels[view] && canEdit && (view !== 'sports' || admin) && <button className="primary" disabled={busy || conflict} onClick={create}><Plus size={16}/>{labels[view]}</button>}</div></div>{conflict && <div className="portal-alert" role="alert"><AlertCircle size={18}/><span>These records changed in another session. Reload before saving.</span><button className="secondary" onClick={() => { setDialog(null); void reload(); }}>Reload</button></div>}{error && <div className="portal-alert" role="alert">{participantText(error,activeSportId)}</div>}{admin&&view==='overview'&&!fullData.onboarding?.completedAt&&<section className="setup-resume portal-panel"><div><strong>Finish setting up your academy</strong><p>Import your players, invite staff and plan your first session.</p></div><button className="secondary" onClick={()=>setShowSetup(true)}>Resume setup</button></section>}{auth.user.workspaceMode==='shared'&&<CoachAccess user={auth.user} onChanged={()=>{setDialog(null);void initialize()}}/>}{content}{auth.user.workspaceMode==='shared'&&<TeamDiscussion/>}<div className="record-sync"><ShieldCheck size={13}/><span>Last saved {new Date(snapshot.updatedAt).toLocaleString()}</span></div></PortalShell>{dialog && <Modal key={dialog.type + dialog.id} onClose={() => { if (!busy)
+    return <><PortalShell availableViews={admin?undefined:auth.user.workspaceMode==='shared'?teamViews.filter(item=>!['settings','registrations'].includes(item)):teamViews} searchWorkspace={fullData} onOpenSearchProfile={openRegisteredProfile} view={view} user={auth.user} academy={data.academy} sportName={selectedSport.name} sportId={activeSportId} onSwitchSport={()=>{if(busy)return;setChoosingSport(true);setDialog(null);setSportError('');setNotice('')}} athleteCount={data.athletes.length} onNavigate={navigate} onLogout={() => void logout()} signOutHref={auth.mode==='hosted'?'/signout-with-chatgpt?return_to=%2F':undefined} onRefresh={() => void reload()} refreshing={loading}><div className="page-heading"><div><div className="page-section-label">{view === 'settings' ? 'Settings' : selectedSport.name}</div><h1>{pageTitles[view][0]}</h1>{pageTitles[view][1] && <p>{pageTitles[view][1]}</p>}</div><div className="page-heading-actions">{view === 'overview' && <span className="heading-date">{new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</span>}{view === 'athletes' && canEdit && <button className="secondary" onClick={exportCSV}><Download size={15}/>Export CSV</button>}{labels[view] && canEdit && (view !== 'sports' || admin) && <button className="primary" disabled={busy || conflict} onClick={create}><Plus size={16}/>{labels[view]}</button>}</div></div>{conflict && <div className="portal-alert" role="alert"><AlertCircle size={18}/><span>These records changed in another session. Reload before saving.</span><button className="secondary" onClick={() => { setDialog(null); void reload(); }}>Reload</button></div>}{error && <div className="portal-alert" role="alert">{participantText(error,activeSportId)}</div>}{admin&&view==='overview'&&!fullData.onboarding?.completedAt&&<section className="setup-resume portal-panel"><div><strong>Finish setting up your academy</strong><p>Import your players, invite staff and plan your first session.</p></div><button className="secondary" onClick={()=>setShowSetup(true)}>Resume setup</button></section>}{auth.user.workspaceMode==='shared'&&<CoachAccess user={auth.user} onChanged={()=>{setDialog(null);void initialize()}}/>}{content}{auth.user.workspaceMode==='shared'&&<TeamDiscussion accountId={auth.user.id}/>}<div className="record-sync"><ShieldCheck size={13}/><span>{auth.user.workspaceMode==='shared'&&(liveStatus==='live'?'Live updates on':liveStatus==='offline'?'Offline - updates resume when connected':liveStatus==='error'?'Live updates unavailable - use Refresh':'Connecting live updates')}{auth.user.workspaceMode==='shared'?' | ':''}Last saved {new Date(snapshot.updatedAt).toLocaleString()}</span></div></PortalShell>{dialog && <Modal key={dialog.type + dialog.id + (!canEdit ? ':'+snapshot.revision : '')} onClose={() => { if (!busy)
         setDialog(null); }}>{notice && <div className="form-error" role="alert">{participantText(notice,activeSportId)}</div>}{conflict && <button className="secondary" onClick={() => { setDialog(null); void reload(); }}>Reload latest records</button>}<fieldset disabled={busy || !canEdit}>{modalContent()}</fieldset></Modal>}<input ref={importRef} type="file" accept="application/json,.json" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (!file)
         return; try {
         if (file.size > 2 * 1024 * 1024)
