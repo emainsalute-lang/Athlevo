@@ -5,6 +5,7 @@ import {useEffect,useState} from 'react';
 import type {Workspace} from '@/lib/domain';
 import {ageOn} from '@/lib/enrollment';
 import {loadAccess,createInvitation,reissueInvitation,revokeAccessLink,createRecoveryLink,type AccessLink,type AccessStatus} from '@/lib/account-access';
+import {getAuth} from '@/lib/api';
 
 function AccountInvitationsLegacy({workspace,audience='staff',minimumPlayerAge=13,onChanged}:{workspace:Workspace;audience?:'staff'|'family';minimumPlayerAge?:number;onChanged?:()=>Promise<void>}){
  const [status,setStatus]=useState<AccessStatus|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[link,setLink]=useState<AccessLink|null>(null),[role,setRole]=useState(audience==='staff'?'coach':'parent'),[ids,setIds]=useState<string[]>([]),[copied,setCopied]=useState(false);
@@ -26,6 +27,15 @@ function AccountInvitationsLegacy({workspace,audience='staff',minimumPlayerAge=1
 }
 
 export default function AccountInvitations(props:Parameters<typeof AccountInvitationsLegacy>[0]){
- if(usesFirebase())return <TeamInviteManager workspace={props.workspace}/>;
+ if(usesFirebase())return <TeamAccountAccess workspace={props.workspace}/>;
  return <AccountInvitationsLegacy {...props}/>;
+}
+
+function TeamAccountAccess({workspace}:{workspace:Workspace}){
+ const [shared,setShared]=useState<boolean|null>(null),[email,setEmail]=useState(''),[error,setError]=useState('');
+ useEffect(()=>{let active=true;getAuth().then(auth=>{if(active){setShared(auth.user?.workspaceMode==='shared');setEmail(auth.user?.email||'')}}).catch(()=>{if(active)setError('Could not load team access. Please reload.')});return()=>{active=false}},[]);
+ if(error)return <p className="form-error" role="alert">{error}</p>;
+ if(shared===null)return <p>Loading team access…</p>;
+ if(!shared)return <TeamInviteManager workspace={workspace}/>;
+ return <section className="onboarding-card"><h2>Share your team login</h2><p>Your teammates use the same team account: <strong>{email}</strong>.</p><p>Share the account email, password and saved team login code with them. They can sign in directly without creating another account or requesting approval.</p><p>Need a login code? Open Settings → My account → Shared team login to create one.</p></section>;
 }

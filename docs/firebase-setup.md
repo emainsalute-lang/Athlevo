@@ -2,7 +2,15 @@
 
 The Vercel app uses the Firebase JavaScript SDK with the public web configuration for `athlevo-15468`. Authentication uses email/password accounts. Firestore rules enforce account roles and assigned-team access independently of the application interface. The existing local/Sites SQL deployment is retained.
 
-## One-time console setup
+## Private shared team workspaces
+
+Unassigned accounts now open their own private team workspace immediately after login. The old owner/staff chooser and console bootstrap instructions are removed from the app. The account's stored global role remains `viewer`; the interface's manager role is scoped only to that account's private workspace. Existing global administrators, assigned coaches/viewers, and linked family accounts keep their existing access and data paths.
+
+Private workspace records, bounded audit history and enrollment profiles are saved in the existing account-owned `preferences/{uid}` document. The deployed rule already restricts that document to its authenticated owner, so this flow needs no new roles, approval or rule deployment. Choosing a sport uses a merge write to preserve saved records. Workspace saves use transactions and revision checks; teammates sharing the same account see the same records across devices. Global staff-management routes reject private workspace managers.
+
+The private document currently has a conservative 900 KB serialized storage cap below the provider's document limit. Oversized saves fail without replacing existing records; larger teams need a future document-partitioning storage upgrade. No legacy academy records are copied automatically into a private workspace. Existing administrators can export backups for an explicit restore.
+
+## Legacy academy deployment setup (operator only)
 
 1. In Firebase Authentication, enable Email/Password. Under Settings → Authorized domains, add `aathlevo.vercel.app` and any custom domain you use.
 2. Create the default Firestore database in Production mode.
@@ -18,7 +26,7 @@ The Vercel app uses the Firebase JavaScript SDK with the public web configuratio
 | `teamIds` | array | Empty |
 | `athleteIds` | array | Empty |
 
-Do this administrator bootstrap only for the academy owner. Public signup creates a viewer with empty team and family assignments. A requested team or role is informational and grants no access. Staff enter a team invite code to join immediately; individual approval is not required. Users cannot choose their own privileges: the code determines their exact staff role and teams. The Firebase Console owner can manage the bootstrap document even when client access rules deny writes.
+This bootstrap is only for operators maintaining the original shared academy database. It is not needed for new private team workspaces. Public signup stores a global viewer with empty assignments and opens that account's own private workspace. Legacy academy staff may still use scoped invites; those codes determine the exact legacy staff role and teams. The Firebase Console owner can manage legacy bootstrap documents independently of client access rules.
 
 ## Deployment and login
 

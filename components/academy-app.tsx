@@ -11,7 +11,6 @@ import {sportWorkspace,mergeSportBackup,mergeSportSession,sportTerms} from '@/li
 import {getSportPreference,setSportPreference} from '@/lib/api';
 import Login, { Wordmark } from './login';
 import PortalShell from './portal-shell';
-import AccessSetup from './access-setup';
 import PlayerAvatar,{PlayerContactDetails} from './player-avatar';
 import {savePlayerProfile,type PlayerSaveOptions} from '@/lib/enrollment-api';
 import CommunicationCenter from './communication-center';
@@ -83,7 +82,14 @@ export default function AcademyApp() {
     async function initialize() { setBooting(true); setError(''); try {
         const a = await getAuth();
         setAuth(a);
-        if(a.user&&['admin','coach','viewer'].includes(a.user.role)){const preference=await getSportPreference();setActiveSportId(preference.sportId||'');setChoosingSport(!preference.sportId);await reload();}
+        if(a.user&&['admin','coach','viewer'].includes(a.user.role)){
+            const preference=await getSportPreference();
+            if(a.user.workspaceMode==='shared'){
+                const current=await loadWorkspace();setSnapshot(current);setConflict(false);
+                const preferred=current.data.sports.find(sport=>sport.id===preference.sportId)||current.data.sports.find(sport=>a.user!.name.toLowerCase().includes(sport.name.toLowerCase()))||current.data.sports[0];
+                setActiveSportId(preferred?.id||'');setChoosingSport(!preferred);
+            }else{setActiveSportId(preference.sportId||'');setChoosingSport(!preference.sportId);await reload();}
+        }
     }
     catch (e) {
         setError(e instanceof Error ? e.message : 'Could not connect to the server. Try again.');
@@ -194,13 +200,12 @@ export default function AcademyApp() {
     if (booting)
         return <div className="portal-loading"><div className="portal-loading-card"><Wordmark /><LoaderCircle size={22} className="spin"/><h1>Opening your portal</h1><p>Checking your secure session and academy access…</p></div></div>;
     if (!auth?.user)
-        return <Login auth={auth} error={error} onRetry={() => void initialize()} onSignedIn={a => { setAuth(a); setError('');setActiveSportId('');setChoosingSport(true);setAudit([]); if(a.user&&['admin','coach','viewer'].includes(a.user.role))void reload(); }}/>;
+        return <Login auth={auth} error={error} onRetry={() => void initialize()} onSignedIn={a => { setAuth(a); setError('');setActiveSportId('');setChoosingSport(true);setAudit([]); if(a.user?.workspaceMode==='shared')void initialize();else if(a.user&&['admin','coach','viewer'].includes(a.user.role))void reload(); }}/>;
     if(auth.user.role==='parent'||auth.user.role==='player')return <FamilyPortal auth={auth} onLogout={()=>void logout()}/>;
     if (!snapshot)
         return <div className="portal-loading"><Wordmark /><AlertCircle size={24}/><h1>{loading ? 'Loading records' : 'Could not load records'}</h1>{error && <p>{error}</p>}<button className="primary" onClick={() => void reload()} disabled={loading}>Retry</button><button className="text-link" onClick={() => void logout()}>Sign out</button></div>;
-    if(auth.provider==='firebase'&&['coach','viewer'].includes(auth.user.role)&&!snapshot.data.teams.length)return <AccessSetup user={auth.user} busy={loading} error={error} onLogout={()=>void logout()} onRefresh={()=>{void (async()=>{setLoading(true);setError('');try{const nextAuth=await getAuth();const nextSnapshot=nextAuth.user&&['admin','coach','viewer'].includes(nextAuth.user.role)?await loadWorkspace():null;setAuth(nextAuth);if(nextSnapshot)setSnapshot(nextSnapshot);if(nextAuth.user&&['coach','viewer'].includes(nextAuth.user.role)&&nextSnapshot&&!nextSnapshot.data.teams.length)setError('No team is connected yet. Enter a valid academy invite code or complete the owner setup.')}catch(e){setError(e instanceof Error?e.message:'Could not check access. Please try again.')}finally{setLoading(false)}})()}}/>;
     const fullData=snapshot.data,selectedSport=fullData.sports.find(s=>s.id===activeSportId),terms=sportTerms(activeSportId);
-    if(admin&&(showSetup||(!setupDismissed&&!fullData.onboarding?.completedAt&&(!!fullData.onboarding||(!fullData.athletes.length&&!fullData.teams.length)))))return <AcademySetup data={fullData} busy={busy} onSave={mutate} onReload={reload} onClose={()=>{setShowSetup(false);setSetupDismissed(true)}} onFinish={async id=>{setShowSetup(false);setSetupDismissed(true);await chooseSport(id)}}/>;
+    if(admin&&(showSetup||(auth.user.workspaceMode!=='shared'&&!setupDismissed&&!fullData.onboarding?.completedAt&&(!!fullData.onboarding||(!fullData.athletes.length&&!fullData.teams.length)))))return <AcademySetup data={fullData} busy={busy} onSave={mutate} onReload={reload} onClose={()=>{setShowSetup(false);setSetupDismissed(true)}} onFinish={async id=>{setShowSetup(false);setSetupDismissed(true);await chooseSport(id)}}/>;
     if(choosingSport||!selectedSport)return <><SportChooser data={fullData} user={auth.user} currentSportId={activeSportId} busy={sportBusy||busy} error={sportError} onChoose={id=>void chooseSport(id)} onAdd={admin?()=>setDialog({type:'sport'}):undefined} onBack={selectedSport?()=>{setChoosingSport(false);setSportError('')}:undefined} onLogout={()=>void logout()} signOutHref={auth.mode==='hosted'?'/signout-with-chatgpt?return_to=%2F':undefined}/>{dialog?.type==='sport'&&<Modal onClose={()=>{if(!busy)setDialog(null)}}>{notice&&<div className="form-error" role="alert">{participantText(notice,activeSportId)}</div>}<SportForm busy={busy} onSave={s=>{if(fullData.sports.some(existing=>existing.name.toLowerCase()===s.name.toLowerCase())){setNotice('This sport already exists.');return Promise.resolve(false)}return commit(w=>w.sports.push(s),'Added sport')}}/></Modal>}</>;
     const pageTitles={...titles,overview:['Overview',''],athletes:[terms.participants,''],teams:[terms.groups,''],sports:['Categories','']} as Record<View,[string,string]>;
     const data = sportWorkspace(fullData,activeSportId), sport = (id: string) => data.sports.find(s => s.id === id)!, team = (id: string) => data.teams.find(t => t.id === id)!, athlete = (id: string) => data.athletes.find(a => a.id === id)!;

@@ -3,7 +3,7 @@ import {mergeTeamWorkspace,teamWorkspace} from './team-access';
 import {emptyEnrollment,profileFor,type MemberProfile,type FamilyMember} from './enrollment';
 import {canAccessSession} from './session-feedback';
 
-export type FirebaseAccount={id:string;name:string;email:string;role:'admin'|'coach'|'viewer'|'parent'|'player';teamIds:string[];athleteIds:string[]};
+export type FirebaseAccount={id:string;name:string;email:string;role:'admin'|'coach'|'viewer'|'parent'|'player';teamIds:string[];athleteIds:string[];workspaceMode?:'shared'};
 export const blankFirebaseWorkspace=():Snapshot=>({data:{...emptyWorkspace(),academy:'Athlevo'},revision:0,updatedAt:new Date(0).toISOString()});
 
 export function combineTeamSnapshots(snapshots:Snapshot[],catalog?:{academy:string;sports:Workspace['sports'];language?:Workspace['language']}):Snapshot{

@@ -4,6 +4,7 @@ export type PortalUser = {
     name: string;
     email: string;
     role: PortalRole;
+    workspaceMode?:'shared';
     requestedTeam?:string;
     requestedRole?:'coach'|'parent'|'player';
 };

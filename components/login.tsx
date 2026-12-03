@@ -203,7 +203,7 @@ export default function Login({
                 {registering&&<p className="notice">Your login code will appear after account creation. Everyone sharing this login uses the same account access.</p>}
                 <div className="auth-session-note">
                   <ShieldCheck size={14} />
-                  <span>{auth.provider==='firebase'?'Your sign-in is secured by Firebase.':'Sessions expire after 8 hours.'}</span>
+                  <span>{auth.provider==='firebase'?'Your team login is protected.':'Sessions expire after 8 hours.'}</span>
                 </div>
                 <button className="primary auth-submit" disabled={busy}>
                   {busy && <LoaderCircle size={18} className="spin" />}
