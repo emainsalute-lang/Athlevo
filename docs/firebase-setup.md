@@ -4,6 +4,12 @@ The Vercel app uses the Firebase JavaScript SDK with the public web configuratio
 
 ## Private shared team workspaces
 
+### Live team updates
+
+Shared-account sessions subscribe to the account-owned preferences document using a Firestore realtime listener. Committed workspace changes appear automatically on every signed-in teammate/player device. Local pending writes and repeated metadata events do not produce duplicate updates, and older revisions cannot replace newer records. The listener is removed on logout or account change. The interface reports live, connecting, offline and error states; Refresh remains available if listening fails.
+
+Viewers receive new records immediately, including open read-only dialogs. Coach edits and active saves are protected: incoming changes wait while an editable form is open, and the existing conflict/reload flow prevents saving an older revision over newer data. This feature does not require new database rules and can ship independently of coach-only editing.
+
 Unassigned accounts now open their own private team workspace immediately after login. The old owner/staff chooser and console bootstrap instructions are removed from the app. The account's stored global role remains `viewer`; the interface's manager role is scoped only to that account's private workspace. Existing global administrators, assigned coaches/viewers, and linked family accounts keep their existing access and data paths.
 
 Private workspace records, bounded audit history and enrollment profiles are saved in the existing account-owned `preferences/{uid}` document. The deployed rule already restricts that document to its authenticated owner, so this flow needs no new roles, approval or rule deployment. Choosing a sport uses a merge write to preserve saved records. Workspace saves use transactions and revision checks; teammates sharing the same account see the same records across devices. Global staff-management routes reject private workspace managers.
