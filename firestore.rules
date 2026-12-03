@@ -4,6 +4,17 @@ service cloud.firestore {
   function signedIn() { return request.auth != null; }
   function account() { return get(/databases/$(database)/documents/accounts/$(request.auth.uid)).data; }
   function admin() { return signedIn() && account().role == 'admin'; }
+  function inviteJoin(uid) {
+   let code = request.resource.data.accessCode;
+   let invite = get(/databases/$(database)/documents/teamInvites/$(code)).data;
+   return signedIn() && request.auth.uid == uid
+    && resource.data.role == 'viewer' && resource.data.teamIds.size() == 0 && resource.data.athleteIds.size() == 0
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role','teamIds','accessCode'])
+    && code is string && code.matches('^[a-f0-9]{32}$')
+    && invite.enabled == true && invite.expiresAt > request.time
+    && invite.role in ['coach','viewer'] && invite.teamIds is list && invite.teamIds.size() > 0 && invite.teamIds.size() <= 20
+    && request.resource.data.role == invite.role && request.resource.data.teamIds == invite.teamIds;
+  }
   function teamReader(teamId) { return signedIn() && (admin() || (account().role in ['coach','viewer'] && teamId in account().teamIds)); }
   function teamEditor(teamId) { return signedIn() && (admin() || (account().role == 'coach' && teamId in account().teamIds)); }
   function playerReader(playerId) {
@@ -21,7 +32,12 @@ service cloud.firestore {
      && request.resource.data.athleteIds is list && request.resource.data.athleteIds.size() == 0
      && request.resource.data.requestedTeam is string && request.resource.data.requestedTeam.size() <= 100
      && request.resource.data.requestedRole in ['coach','parent','player']);
-   allow list, update, delete: if admin();
+   allow update: if admin() || inviteJoin(uid);
+   allow list, delete: if admin();
+  }
+  match /teamInvites/{code} {
+   allow get: if signedIn();
+   allow list, create, update, delete: if admin();
   }
   match /catalog/main { allow read: if signedIn(); allow write: if admin(); }
   match /academy/main { allow read, write: if admin(); }

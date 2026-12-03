@@ -28,7 +28,7 @@ test('Firebase login offers signup with full name, confirmation, and a team requ
  assert.ok(signin.includes('New user? Create account'));assert.ok(!signin.includes('name="confirm"'));
  const signup=renderToStaticMarkup(createElement(Login,{...props,initialMode:'create-account'}));
  for(const field of ['name','email','password','confirm','requestedTeam'])assert.ok(signup.includes('name="'+field+'"'),field);
- assert.ok(signup.includes('Create your account'));assert.ok(signup.includes('does not grant access'));
+ assert.ok(signup.includes('Create your account'));assert.ok(signup.includes('academy invite code'));
  assert.ok(!signup.includes('Create administrator account'));
  const hosted=renderToStaticMarkup(createElement(Login,{...props,auth:{user:null,mode:'hosted',setupRequired:false}}));
  assert.ok(!hosted.includes('New user? Create account'));

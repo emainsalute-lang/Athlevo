@@ -18,7 +18,7 @@ The Vercel app uses the Firebase JavaScript SDK with the public web configuratio
 | `teamIds` | array | Empty |
 | `athleteIds` | array | Empty |
 
-Do this administrator bootstrap only for the academy owner. Public signup creates a viewer with empty team and family assignments. A requested team or role is informational and grants no access. Users land on a waiting screen until an administrator approves access. Users cannot promote themselves or edit their own account permissions. The Firebase Console owner can manage the bootstrap document even when client access rules deny writes.
+Do this administrator bootstrap only for the academy owner. Public signup creates a viewer with empty team and family assignments. A requested team or role is informational and grants no access. Staff enter a team invite code to join immediately; individual approval is not required. Users cannot choose their own privileges: the code determines their exact staff role and teams. The Firebase Console owner can manage the bootstrap document even when client access rules deny writes.
 
 ## Deployment and login
 
@@ -27,6 +27,16 @@ Push the repository and let Vercel deploy it using the tracked `vercel.json`. Fi
 The public web configuration can be overridden with the corresponding `NEXT_PUBLIC_FIREBASE_*` environment variables. Never place a Firebase service-account private key in frontend variables or this repository. Analytics is not initialized by the login integration.
 
 ## Add staff and protect teams
+
+### Instant team access with invite codes
+
+Publish the current `firestore.rules` in Firebase Console → Firestore Database → Rules before using team codes. A GitHub/Vercel deployment does not publish Firestore rules.
+
+In Settings → Staff access, use **Create team code** to select a saved team and either coach or read-only viewer access. Share the code privately. Users create an account, choose **I'm joining an existing team**, and enter the code to join immediately, without individual approval. Existing unassigned viewer accounts can use codes too. Codes expire after seven days; revoke them in Staff access to stop new joins. Revoking a code does not remove existing members; remove their team assignments in Staff access.
+
+Only administrators can create or list codes. Signed-in users can look up a complete random 128-bit code. Firestore rules independently validate that the code is active and unexpired and that its exact team list and staff role match the account update. An unassigned viewer can redeem a code; already assigned accounts, administrators, and linked family accounts cannot use this flow to change their access. No invite can grant administrator or family access.
+
+Staff assignments are saved directly to account documents and loaded into the administrator workspace. Saving an older workspace cannot overwrite an invite assignment; deleting a team removes that team's assignment on the next academy save.
 
 After signing in as the administrator, use Settings → Staff access → Create account directly. Then select the teams each staff account may access. Newly created staff have empty team assignments and cannot see other teams' records. Viewers cannot save workspace changes. Coaches can save only their assigned team projections; full academy records, account permissions, and audit data are administrator-only. Account permissions are re-read inside save transactions so revocation applies to pending writes.
 

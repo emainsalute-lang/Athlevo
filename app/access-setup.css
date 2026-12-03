@@ -34,4 +34,8 @@
 .access-demo { text-align: center; margin: 30px 0 0; font-size: 12px; color: #6b776e; }
 .access-demo a { display: inline-flex; align-items: center; gap: 4px; color: #346745; }
 .access-feedback { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #346745; }
+.team-code-entry fieldset { display: grid; gap: 16px; }
+.team-code-entry label { display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
+.team-code-entry input { width: 100%; min-width: 0; padding: 13px; background: #f8faf8; border: 1px solid #cbdcce; border-radius: 8px; font-size: 14px; }
+.team-code-entry .primary { display: inline-flex; gap: 8px; justify-content: center; align-items: center; min-height: 44px; }
 @media(max-width: 600px) { .access-options { grid-template-columns: 1fr; }.access-setup-main { padding: 24px 16px 40px; }.access-guide { padding: 20px 16px; }.access-option { padding: 24px; }.access-copy-row { flex-wrap: wrap; }.access-setup-header { padding: 18px 16px; }.access-fields :is(th,td) { padding: 8px; } }

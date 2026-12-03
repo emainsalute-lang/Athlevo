@@ -1,4 +1,5 @@
 'use client';
+import TeamInviteManager from './team-invite-manager';
 import {usesFirebase} from '@/lib/firebase-mode';
 import {useEffect,useState} from 'react';
 import type {Workspace} from '@/lib/domain';
@@ -25,6 +26,6 @@ function AccountInvitationsLegacy({workspace,audience='staff',minimumPlayerAge=1
 }
 
 export default function AccountInvitations(props:Parameters<typeof AccountInvitationsLegacy>[0]){
- if(usesFirebase())return <section className="onboarding-card invitation-manager"><h2>Firebase accounts</h2><p>Create accounts using the account form below. Users can reset their passwords from the sign-in page. New staff see no team records until you assign their teams in Staff access.</p></section>;
+ if(usesFirebase())return <TeamInviteManager workspace={props.workspace}/>;
  return <AccountInvitationsLegacy {...props}/>;
 }

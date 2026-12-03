@@ -2,7 +2,8 @@
 
 import {deleteApp,initializeApp} from 'firebase/app';
 import {createUserWithEmailAndPassword,deleteUser,EmailAuthProvider,getAuth,reauthenticateWithCredential,updatePassword,updateProfile} from 'firebase/auth';
-import {collection,doc,getDoc,getDocs,runTransaction,setDoc,type DocumentReference,type Transaction} from 'firebase/firestore';
+import {collection,doc,getDoc,getDocs,runTransaction,setDoc,Timestamp,type DocumentReference,type Transaction} from 'firebase/firestore';
+import {teamInviteSchema,inviteCodeSchema,inviteAccountPatch} from './team-invites';
 import {z} from 'zod';
 import {firebaseConfig,firebaseResetPassword,firebaseSignIn,firebaseSignOut,getFirebaseServices} from './firebase';
 import {blankFirebaseWorkspace,combineTeamSnapshots,applyTeamProjection,firebaseFamilyMember,type FirebaseAccount} from './firebase-workspace';
@@ -60,6 +61,8 @@ async function loadWorkspace(user:FirebaseAccount):Promise<Snapshot>{
   const snapshots=await Promise.all(base.data.teams.map(async team=>({id:team.id,snapshot:await readSnapshot('teamWorkspaces/'+team.id)})));
   for(const {id,snapshot} of snapshots.filter(item=>!!item.snapshot).sort((a,b)=>a.snapshot!.updatedAt.localeCompare(b.snapshot!.updatedAt)))base.data=applyTeamProjection(base.data,snapshot!,id);
   base.revision+=snapshots.reduce((sum,item)=>sum+(item.snapshot?.revision||0),0);
+  const members=await getDocs(collection(getFirebaseServices().db,'accounts'));
+  base.data.staffTeams=Object.fromEntries(members.docs.filter(member=>['coach','viewer'].includes(member.data().role)).map(member=>[member.id,member.data().teamIds||[]]));
   return base;
  }
  if(!['coach','viewer'].includes(user.role))fail('Staff access required.',403);
@@ -79,6 +82,7 @@ async function saveWorkspace(user:FirebaseAccount,input:Snapshot['data'],revisio
    const existing=await Promise.all(root.data.teams.map(async team=>({id:team.id,snapshot:await readSnapshot('teamWorkspaces/'+team.id,tx)})));
    if(root.revision+existing.reduce((sum,item)=>sum+(item.snapshot?.revision||0),0)!==revision)fail('Records changed in another session. Reload before saving.',409);
    const accounts=await getDocs(collection(db,'accounts'));
+   const accountRecords=await Promise.all(accounts.docs.map(member=>tx.get(member.ref)));
    const profiles=await Promise.all(next.athletes.map(a=>tx.get(ref('profiles/'+a.id))));
    let previous=root.data;for(const item of existing)if(item.snapshot)previous=applyTeamProjection(previous,item.snapshot,item.id);
    const timestamp=now();stampSessionCreators(previous,next,user,timestamp);
@@ -91,7 +95,9 @@ async function saveWorkspace(user:FirebaseAccount,input:Snapshot['data'],revisio
    }
    for(const old of root.data.athletes)if(!next.athletes.some(a=>a.id===old.id)){tx.delete(ref('familyPlayers/'+old.id));tx.delete(ref('playerAccess/'+old.id));}
    for(const team of next.teams)writeSnapshot(tx,'teamWorkspaces/'+team.id,{data:teamWorkspace(next,[team.id]),revision:0,updatedAt:timestamp});
-   for(const member of accounts.docs){const value=member.data();if(['coach','viewer'].includes(value.role))tx.update(member.ref,{teamIds:(next.staffTeams?.[member.id]||[]).filter(id=>next.teams.some(t=>t.id===id))})}
+   // Team access is managed independently of workspace snapshots. A stale
+   // workspace save must never erase an invite accepted in another session.
+   for(const member of accountRecords){const value=member.data();if(value&&['coach','viewer'].includes(value.role))tx.update(member.ref,{teamIds:(value.teamIds as string[]||[]).filter(id=>next.teams.some(t=>t.id===id))})}
    tx.set(ref('audit/'+crypto.randomUUID()),{summary:user.name+': '+summary,createdAt:timestamp,revision:result.revision});
    return result;
   }
@@ -147,6 +153,43 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
   if(route==='/auth/logout'){await firebaseSignOut();return json({ok:true})}
   if(route==='/auth/recovery/request'){try{await firebaseResetPassword(String(input.email))}catch(error){if(!['auth/user-not-found','auth/invalid-email'].includes((error as {code:string}).code))throw error}return json({message:'If this email has an account, Firebase will send password reset instructions.'})}
   const user=await account();
+  if(route==='/access/join'){
+   const code=inviteCodeSchema.parse(input.code);
+   await runTransaction(db,async tx=>{
+    const target=ref('accounts/'+user.id),member=await tx.get(target),invitation=await tx.get(ref('teamInvites/'+code));
+    if(!member.exists()||member.data().role!=='viewer'||member.data().teamIds?.length||member.data().athleteIds?.length)fail('This account already has access. Ask your administrator to change its teams.');
+    if(!invitation.exists())fail('Invite code not found. Check the code with your academy.');
+    const invite=invitation.data();
+    const patch=inviteAccountPatch({role:invite.role,teamIds:invite.teamIds,enabled:invite.enabled,expiresAt:invite.expiresAt?.toMillis?.()},code);
+    tx.update(target,patch);
+   });
+   return json({user:await account(),mode:'local',provider:'firebase',setupRequired:false,recoveryEmailAvailable:true} satisfies AuthState);
+  }
+  if(route==='/access/team-invites'){
+   administrator(user);
+   if(method==='POST'){
+    const invite=teamInviteSchema.parse(input),snapshot=await loadWorkspace(user);
+    if(invite.teamIds.some(id=>!snapshot.data.teams.some(team=>team.id===id)))fail('Choose existing teams.');
+    const code=crypto.randomUUID().replaceAll('-',''),expiresAt=Timestamp.fromMillis(Date.now()+7*24*60*60*1000);
+    await setDoc(ref('teamInvites/'+code),{...invite,enabled:true,expiresAt,createdBy:user.id});
+    return json({code,role:invite.role,teamIds:invite.teamIds,enabled:true,expiresAt:expiresAt.toDate().toISOString()},201);
+   }
+   if(method==='DELETE'){
+    const code=inviteCodeSchema.parse(input.code);
+    await runTransaction(db,async tx=>{const target=ref('teamInvites/'+code);if(!(await tx.get(target)).exists())fail('Invite not found.');tx.update(target,{enabled:false})});
+    return json({ok:true});
+   }
+   const invites=await getDocs(collection(db,'teamInvites'));
+   return json({invites:invites.docs.map(row=>({code:row.id,...row.data(),expiresAt:row.data().expiresAt.toDate().toISOString()}))});
+  }
+  if(route==='/staff/teams'){
+   administrator(user);
+   const change=z.object({userId:z.string().min(1),teamIds:z.array(z.string().min(1)).max(100)}).strict().parse(input);
+   const snapshot=await loadWorkspace(user);
+   if(change.teamIds.some(id=>!snapshot.data.teams.some(team=>team.id===id)))fail('Choose existing teams.');
+   await runTransaction(db,async tx=>{const target=ref('accounts/'+change.userId),member=await tx.get(target);if(!member.exists()||!['coach','viewer'].includes(member.data().role))fail('Choose a staff account.');tx.update(target,{teamIds:change.teamIds})});
+   return json({ok:true});
+  }
   if(route==='/auth/password'){if(!auth.currentUser?.email)fail('Sign in again.',401);await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email,String(input.current)));await updatePassword(auth.currentUser,String(input.password));return json({ok:true})}
   if(route==='/auth/setup')fail('Create your account in Firebase Authentication. An administrator must assign its access.',403);
   if(route==='/preferences'){

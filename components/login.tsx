@@ -100,7 +100,7 @@ export default function Login({
           )}
           <h1 id="sign-in-title">{registering ? "Create your account" : setup ? "Create administrator account" : portalType === 'family' ? "Family and player sign in" : "Staff sign in"}</h1>
           <p className="auth-intro">
-            {registering ? 'Create an account. An administrator will assign your role and team before you can see records.' : setup
+            {registering ? 'Create your account, then enter your academy invite code to join your team instantly.' : setup
               ? 'Create the first administrator account for this academy.'
               : portalType === 'family'
                 ? 'View schedules, development reports, attendance and academy updates.'
@@ -188,7 +188,7 @@ export default function Login({
                     </div>
                   </label>
                 )}
-                {registering&&<label className="auth-label">Team name (optional)<div className="auth-input"><Users size={17}/><input name="requestedTeam" maxLength={100} autoComplete="organization" placeholder="Tell your administrator which team you belong to"/></div><small>This is a request. It does not grant access to that team's data.</small></label>}
+                {registering&&<label className="auth-label">Team name (optional)<div className="auth-input"><Users size={17}/><input name="requestedTeam" maxLength={100} autoComplete="organization" placeholder="Your academy team"/></div><small>After signup, use your academy invite code to connect your team.</small></label>}
                 <div className="auth-session-note">
                   <ShieldCheck size={14} />
                   <span>{auth.provider==='firebase'?'Your sign-in is secured by Firebase.':'Sessions expire after 8 hours.'}</span>
