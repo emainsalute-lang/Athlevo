@@ -1,0 +1,10 @@
+﻿'use client';
+import {useState} from 'react';
+import type {Communication,Workspace} from '@/lib/domain';
+
+export default function WorkspaceCommunication({data,canEdit,busy,onSave}:{data:Workspace;canEdit:boolean;busy:boolean;onSave:(message:Communication)=>Promise<boolean>}){
+ const [notice,setNotice]=useState('');
+ const messages=[...(data.communications||[])].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ return <div className="management-stack"><section className="portal-panel settings-panel"><h2>Team communication records</h2><p>Save announcements and reminders in this workspace for your team to review. Email, SMS, scheduled delivery and family inbox delivery are not connected in this mode.</p>{canEdit&&<form onSubmit={async e=>{e.preventDefault();const form=e.currentTarget,fields=new FormData(form);setNotice('');try{const ok=await onSave({id:crypto.randomUUID(),channel:'Announcement',audience:String(fields.get('audience')).trim(),subject:String(fields.get('subject')).trim(),message:String(fields.get('message')).trim(),createdAt:new Date().toISOString(),sent:false});if(ok){form.reset();setNotice('Communication saved.')}else setNotice('Communication was not saved. Please check the workspace message.')}catch{setNotice('Communication could not be saved. Please try again.')}}}><fieldset disabled={busy}><div className="formgrid"><label>Audience<input name="audience" required maxLength={200} defaultValue="Team"/></label><label className="wide">Subject<input name="subject" required pattern=".*\S.*" maxLength={200}/></label><label className="wide">Message<textarea name="message" required maxLength={10000} rows={5}/></label></div><button className="primary">{busy?'Saving…':'Save communication'}</button></fieldset></form>}{notice&&<p role="status">{notice}</p>}</section>{messages.map(message=><article className="portal-panel settings-panel" key={message.id}><h2>{message.subject}</h2><p>{message.audience} · {new Date(message.createdAt).toLocaleString()}</p><p className="prewrap">{message.message}</p></article>)}{!messages.length&&<p>No communication records yet.</p>}</div>;
+}
+

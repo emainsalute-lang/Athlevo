@@ -256,7 +256,11 @@ export async function firebaseRequest(path:string,init?:RequestInit):Promise<Res
    const previous=snapshot.data.athletes.find(a=>a.id===athlete.id);
    if(user.role!=='admin'&&previous&&(previous.sport!==athlete.sport||previous.category!==athlete.category))fail('An administrator must handle transfers between sports or age groups.',403);
    if(duplicates(snapshot.data,athlete,athlete.id).length&&!input.allowDuplicate)fail('A matching registration already exists.');
-   if(input.photo||input.removePhoto)fail('Profile photo uploads are not available yet. Save the profile without changing its photo.');
+   athlete.photoId=previous?.photoId;athlete.photoData=previous?.photoData;
+   if(input.photo){
+    const photo=z.object({type:z.enum(['image/jpeg','image/png','image/webp']),data:z.string().max(90000).regex(/^[A-Za-z0-9+/]+=*$/)}).parse(input.photo);
+    athlete.photoData='data:'+photo.type+';base64,'+photo.data;athlete.photoId=undefined;
+   }else if(input.removePhoto){athlete.photoId=undefined;athlete.photoData=undefined;}
    updateAthlete(snapshot.data,athlete);return json(await saveWorkspace(user,snapshot.data,snapshot.revision,'Updated player profile'));
   }
   if(route==='/enrollment/staff'){
