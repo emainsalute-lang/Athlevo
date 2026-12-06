@@ -27,15 +27,15 @@ export const savePlayerProfile=(athlete:import('./domain').Athlete,revision:numb
 export async function prepareProfilePhoto(file:File):Promise<FileUpload>{
   if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Choose a JPEG, PNG or WebP photo.');
   if(file.size>10*1024*1024)throw Error('Choose a photo smaller than 10 MB.');
-  if(file.size<=512*1024)return fileUpload(file,'photo');
+  if(file.size<=64*1024)return fileUpload(file,'photo');
   let image:ImageBitmap;
   try{image=await createImageBitmap(file)}catch{throw Error('This photo could not be opened. Choose another image.');}
   try{
-    const scale=Math.min(1,1024/Math.max(image.width,image.height));
+    const scale=Math.min(1,512/Math.max(image.width,image.height));
     const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
     const context=canvas.getContext('2d');if(!context)throw Error('Photo resizing is not available in this browser. Choose an image smaller than 512 KB.');
     context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
-    for(const quality of [0.9,0.75,0.6,0.45]){const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));if(blob&&blob.size<=512*1024)return fileUpload(new File([blob],file.name.replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'}),'photo');}
+    for(const quality of [0.9,0.75,0.6,0.45]){const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));if(blob&&blob.size<=64*1024)return fileUpload(new File([blob],file.name.replace(/\.[^.]+$/,'')+'.jpg',{type:'image/jpeg'}),'photo');}
     throw Error('This photo is too large. Choose a smaller image.');
   }finally{image.close();}
 }

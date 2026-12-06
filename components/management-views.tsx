@@ -102,8 +102,9 @@ function PlayerStatisticsDashboard({data,onProfile}:{data:Workspace;onProfile:(i
     </section>;
 }
 
-export function ReportsView({ data, onProfile }: { data: Workspace; onProfile: (id: string) => void }) {
+export function ReportsView({ data, onProfile, onAddStatistics }: { data: Workspace; onProfile: (id: string) => void; onAddStatistics?:()=>void }) {
     return <div className="management-stack">
+        {onAddStatistics&&<div className="actions"><button className="primary" onClick={onAddStatistics}>Add statistics</button></div>}
         <PlayerStatisticsDashboard data={data} onProfile={onProfile}/>
         <section className="portal-panel">
             <div className="panel-title"><div><h2>Progress reports</h2><p>Printable player and development summaries</p></div><button className="secondary" onClick={() => window.print()}><Printer size={15}/>Print report</button></div>

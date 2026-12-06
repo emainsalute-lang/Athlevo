@@ -3,11 +3,12 @@ import {useState} from 'react';
 import type {Athlete} from '@/lib/domain';
 import {documentUrl} from '@/lib/enrollment-api';
 
-export default function PlayerAvatar({athlete,large=false}:{athlete:Pick<Athlete,'name'|'photoId'>;large?:boolean}) {
+export default function PlayerAvatar({athlete,large=false}:{athlete:Pick<Athlete,'name'|'photoId'|'photoData'>;large?:boolean}) {
   const [failed,setFailed]=useState<string>();
   const initials=athlete.name.trim().split(/\s+/).filter(Boolean).map(n=>n[0]).slice(0,2).join('')||'?';
+  const source=athlete.photoData||(athlete.photoId?documentUrl(athlete.photoId):'');
   return <span className={'record-avatar player-avatar'+(large?' player-avatar-large':'')}>
-    {athlete.photoId&&failed!==athlete.photoId?<img src={documentUrl(athlete.photoId)} alt="" onError={()=>setFailed(athlete.photoId)}/>:initials}
+    {source&&failed!==source?<img src={source} alt="" onError={()=>setFailed(source)}/>:initials}
   </span>;
 }
 
