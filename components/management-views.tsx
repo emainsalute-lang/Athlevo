@@ -1,5 +1,9 @@
 'use client';
 
+import {useState} from 'react';
+import StatisticsView from './statistics-view';
+import {Modal} from './forms';
+import {findRegisteredAthletes} from '@/lib/player-search';
 import { Activity, Award, BarChart3, CalendarDays, ClipboardCheck, CreditCard, MessageCircle, Printer, Target, Users, Building2, Bus, PackageCheck, Wrench, FileBarChart } from 'lucide-react';
 import type { Match, Workspace } from '@/lib/domain';
 import { localDate } from '@/lib/domain';
@@ -102,13 +106,18 @@ function PlayerStatisticsDashboard({data,onProfile}:{data:Workspace;onProfile:(i
     </section>;
 }
 
-export function ReportsView({ data, onProfile, onAddStatistics }: { data: Workspace; onProfile: (id: string) => void; onAddStatistics?:()=>void }) {
+export function ReportsView({ data, onProfile, statistics }: { data: Workspace; onProfile: (id: string) => void; statistics?:{canEdit:boolean;busy:boolean;recorder:{id:string;name:string};onSave:(match:Match)=>Promise<boolean>;onCreateMatch:()=>void} }) {
+    const [query,setQuery]=useState(''),[selected,setSelected]=useState('');
+    const players=findRegisteredAthletes(data.athletes,query);
+    const filtered={...data,athletes:players};
     return <div className="management-stack">
-        {onAddStatistics&&<div className="actions"><button className="primary" onClick={onAddStatistics}>Add statistics</button></div>}
-        <PlayerStatisticsDashboard data={data} onProfile={onProfile}/>
+        <section className="portal-panel settings-panel"><h2>Player reports and statistics</h2><label>Search player<input type="search" placeholder="Name, number or player ID" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+        <div className="table-scroll"><table className="data-table"><thead><tr><th>Player</th><th>Age group</th><th>Statistics</th></tr></thead><tbody>{players.map(player=><tr key={player.id}><td><button className="text-link" onClick={()=>onProfile(player.id)}>{player.name}</button></td><td>{player.category}</td><td><button className="primary" disabled={statistics?.busy} onClick={()=>setSelected(player.id)}>{statistics?.canEdit?'Add statistics':'View statistics'}</button></td></tr>)}</tbody></table></div>{!players.length&&<p role="status">No matching players.</p>}</section>
+        {selected&&<Modal onClose={()=>{if(!statistics?.busy)setSelected('')}}><StatisticsView key={selected} data={data} initialPlayerId={selected} canEdit={statistics?.canEdit??false} busy={statistics?.busy??false} recorder={statistics?.recorder} onSave={statistics?.onSave??(async()=>false)} onCreateMatch={()=>{setSelected('');statistics?.onCreateMatch()}}/></Modal>}
+        <PlayerStatisticsDashboard data={filtered} onProfile={onProfile}/>
         <section className="portal-panel">
             <div className="panel-title"><div><h2>Progress reports</h2><p>Printable player and development summaries</p></div><button className="secondary" onClick={() => window.print()}><Printer size={15}/>Print report</button></div>
-            <div className="table-scroll"><table className="data-table"><thead><tr><th>Player</th><th>Team</th><th>Goals</th><th>Assessments</th><th>Recent attendance</th><th /></tr></thead><tbody>{data.athletes.map(athlete => {
+            <div className="table-scroll"><table className="data-table"><thead><tr><th>Player</th><th>Team</th><th>Goals</th><th>Assessments</th><th>Recent attendance</th><th /></tr></thead><tbody>{players.map(athlete => {
                 const team = data.teams.find(t => t.members.includes(athlete.id));
                 const marks = data.sessions.flatMap(s => s.attendance[athlete.id] ? [s.attendance[athlete.id]] : []);
                 const present = marks.filter(m => m === 'Present').length;

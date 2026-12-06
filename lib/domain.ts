@@ -23,6 +23,8 @@ const tacticsStepSchema = z.object({
 const matchPlayerStatisticsSchema = z.object({
     athleteId:z.string().min(1).max(200),
     played:z.boolean().default(true),
+    recordedBy:z.object({id:z.string().min(1).max(200),name:z.string().min(1).max(150)}).optional(),
+    recordedAt:z.string().datetime({offset:true}).optional(),
     stats:z.record(z.string().trim().min(1).max(100),z.number().min(0).max(1000000))
 });
 const customMatchStatisticSchema = z.object({ id:z.string().min(1).max(200), name:z.string().trim().min(1).max(80) });
